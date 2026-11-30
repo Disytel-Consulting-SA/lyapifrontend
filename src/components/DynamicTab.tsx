@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import type { AncestorIdentities } from "../utils/recordIdentity";
+import { getLegacyRecordId, getRecordIdentity, identityPathValues } from "../utils/recordIdentity";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   Alert,
@@ -34,15 +36,15 @@ import ExitToAppIcon from "@mui/icons-material/ExitToApp";
 
 import {
   CalloutValidationError,
-  createRecord,
-  deleteRecord,
+  createContextualRecord,
+  deleteContextualRecord,
   evaluateRecordState,
   executeTabFieldCallout,
   getTabRecords,
-  getRecord,
   getNewRecordState,
   getRecordByKey,
-  updateRecord,
+  updateContextualRecord,
+  getRecordByIdentity,
 } from "../api/libertyaApi";
 
 import type {
@@ -56,6 +58,9 @@ import type {
 
 import {
   buildCreatePayload,
+  isIdentityColumn,
+  isGeneratedIdentityColumn,
+  isContextualParentColumn,
   buildUpdatePayload,
   validateCreateRecord,
   validateUpdateRecord,
@@ -87,6 +92,7 @@ import ButtonField from "./ButtonField";
 interface Props {
   tab: WindowSchemaTab;
   parentTab?: WindowSchemaTab;
+  ancestors?: AncestorIdentities | null;
   parentRecord?: Record<string, unknown> | null;
   windowIsSOTrx: boolean;
   initialPage: number;
@@ -153,11 +159,12 @@ function toCalloutValue(field: WindowSchemaField, value: unknown): unknown {
 export default function DynamicTab({
   tab,
   parentTab,
+  ancestors,
   parentRecord,
   windowIsSOTrx,
   initialPage,
-  onPageChange,
-  onRecordChange,
+  onPageChange: notifyPageChange,
+  onRecordChange: notifyRecordChange,
   onCloseWindow,
 }: Props) {
 
@@ -169,6 +176,24 @@ export default function DynamicTab({
   const calloutEpochRef = useRef(0);
   const calloutPendingRef = useRef(false);
   const stateEvaluationRef = useRef(0);
+  const mountedRef = useRef(false);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      calloutEpochRef.current += 1;
+      stateEvaluationRef.current += 1;
+    };
+  }, []);
+
+  function onRecordChange(tabId: number, value: Record<string, unknown> | null) {
+    if (mountedRef.current) notifyRecordChange(tabId, value);
+  }
+
+  function onPageChange(tabId: number, value: number) {
+    if (mountedRef.current) notifyPageChange(tabId, value);
+  }
+
   const [page, setPage] = useState(initialPage);
   const [totalCount, setTotalCount] = useState(0);
 
@@ -387,7 +412,12 @@ export default function DynamicTab({
       const updatedRecord = { ...recordRef.current };
       for (const [columnName, value] of Object.entries(result.changes ?? {})) {
         const changedKey = columnName.toLowerCase();
-        if (!dirtyFieldsRef.current.has(changedKey)) {
+        const changedField = tab.fields.find(candidate => candidate.columnname.toLowerCase() === changedKey);
+        // Un callout no puede modificar la identidad persistida ni el vínculo contextual.
+        const protectedColumn = (isEditing && (tab.pk_columns ?? []).some(column => column.toLowerCase() === changedKey))
+          || (tab.tablevel > 0 && tab.link_columnname?.toLowerCase() === changedKey)
+          || (isNewRecord && changedField && isGeneratedIdentityColumn(tab, changedField));
+        if (!protectedColumn && !dirtyFieldsRef.current.has(changedKey)) {
           updatedRecord[changedKey] = value;
         }
       }
@@ -448,6 +478,9 @@ export default function DynamicTab({
     field: WindowSchemaField
   ): boolean {
 
+    if ((isEditing && (isIdentityColumn(tab, field) || isContextualParentColumn(tab, field))) || (isNewRecord && (isGeneratedIdentityColumn(tab, field) || isContextualParentColumn(tab, field))))
+      return false;
+
     const state = getFieldState(field);
 
     if (state)
@@ -465,6 +498,9 @@ export default function DynamicTab({
   function getFieldVisualState(
     field: WindowSchemaField
   ): FieldVisualState {
+
+    if ((isEditing && (isIdentityColumn(tab, field) || isContextualParentColumn(tab, field))) || (isNewRecord && (isGeneratedIdentityColumn(tab, field) || isContextualParentColumn(tab, field))))
+      return "readonly";
 
     const state = getFieldState(field);
 
@@ -494,6 +530,9 @@ export default function DynamicTab({
   function isRequiredFieldEmpty(
       field: WindowSchemaField
     ): boolean {
+
+      if ((isEditing && (isIdentityColumn(tab, field) || isContextualParentColumn(tab, field))) || (isNewRecord && (isGeneratedIdentityColumn(tab, field) || isContextualParentColumn(tab, field))))
+        return false;
 
       if (!field.ismandatory) {
         return false;
@@ -558,52 +597,6 @@ export default function DynamicTab({
 
     return Object.keys(values).length > 0
       ? values
-      : undefined;
-  }
-
-
-  /*
-   * Filtro utilizado cuando la pestaña debe navegar mediante su
-   * data_endpoint. Es necesario para tablas con clave compuesta,
-   * que todavía no son soportadas por /tabs/{id}/records.
-   */
-  function buildDataEndpointFilter(): string | undefined {
-    const filters: string[] = [];
-
-    if (
-      tab.parent_ad_tab_id !== undefined &&
-      parentTab &&
-      parentRecord &&
-      tab.link_columnname
-    ) {
-      const parentKeyField =
-        parentTab.fields.find(
-          (field) => field.iskey
-        );
-
-      if (parentKeyField) {
-        const parentValue =
-          parentRecord[
-            parentKeyField.columnname.toLowerCase()
-          ];
-
-        if (
-          parentValue !== undefined &&
-          parentValue !== null
-        ) {
-          filters.push(
-            `${tab.link_columnname}=${parentValue}`
-          );
-        }
-      }
-    }
-
-    if (searchFilter) {
-      filters.push(searchFilter);
-    }
-
-    return filters.length > 0
-      ? filters.join(" and ")
       : undefined;
   }
 
@@ -766,78 +759,74 @@ export default function DynamicTab({
   }
 
 
-  function handleGridSelectRecord(
-    selectedRecord: Record<string, unknown>,
-    recordPage: number
-  ) {
-    selectRecord(
-      selectedRecord,
-      recordPage
-    );
-
-    setViewMode("form");
+  function handleGridSelectRecord(selectedRecord: Record<string, unknown>, recordPage: number) {
+    void openProjectedRecord(selectedRecord, recordPage, false);
   }
 
+  function canWrite(method: "POST" | "PUT" | "DELETE"): boolean {
+    return !!ancestors && tab.isreadonly !== true && !!tab.crud_endpoints?.[method]
+      && (method !== "POST" || tab.isinsertrecord !== false)
+      && (method === "DELETE" || !!(tab.crud_endpoints?.GET ?? tab.data_endpoint));
+  }
 
-    function handleListEditRecord(
-    selectedRecord: Record<string, unknown>,
-    recordPage: number
-  ) {
-    selectRecord(
-      selectedRecord,
-      recordPage
-    );
+  function handleListEditRecord(selectedRecord: Record<string, unknown>, recordPage: number) {
+    if (!canWrite("PUT")) return;
+    void openProjectedRecord(selectedRecord, recordPage, true);
+  }
 
-    setOriginalRecord({
-      ...selectedRecord,
-    });
+  async function openProjectedRecord(selectedRecord: Record<string, unknown>, recordPage: number, editing: boolean) {
+    if (saving) return;
+    const identity = getRecordIdentity(tab, selectedRecord);
+    const keys = identity ? identityPathValues(tab, identity) : null;
+    const endpoint = tab.crud_endpoints?.GET ?? tab.data_endpoint;
+    if (!identity || !keys || !endpoint) {
+      setSaveError("No fue posible identificar el registro seleccionado");
+      return;
+    }
 
+    setSaving(true);
     setSaveError(null);
     setSaveMessage(null);
+    try {
+      const fullRecord = endpoint.startsWith("/v1.0/genericidentity/")
+        ? await getRecordByIdentity(endpoint, identity)
+        : await getRecordByKey(endpoint, keys);
+      if (!fullRecord) throw new Error("No fue posible recuperar el registro seleccionado");
 
-    setViewMode("form");
-    setIsEditing(true);
+      selectRecord(fullRecord, recordPage);
+      setOriginalRecord({ ...fullRecord });
+      // La posición de una fila filtrada u ordenada no equivale necesariamente a la ficha.
+      setIsNavigationDetached(true);
+      setViewMode("form");
+      setIsEditing(editing);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "No fue posible recuperar el registro");
+    } finally {
+      setSaving(false);
+    }
   }
-
-  
 
   async function handleListDeleteRecord(
     selectedRecord: Record<string, unknown>
   ) {
-    if (!tab.data_endpoint) {
+    await deleteSelectedRecord(selectedRecord);
+  }
+
+  async function deleteSelectedRecord(selectedRecord: Record<string, unknown>) {
+    if (saving) return;
+    if (!canWrite("DELETE")) {
+      setSaveError("La pestaña no admite eliminaciones contextuales");
+      return;
+    }
+    if (!ancestors) {
+      setSaveError("No se dispone del contexto ancestral completo");
       return;
     }
 
-    if (
-      !tab.pk_columns ||
-      tab.pk_columns.length === 0
-    ) {
-      setSaveError(
-        "No fue posible determinar la clave primaria del registro"
-      );
+    const identity = getRecordIdentity(tab, selectedRecord);
+    if (!identity) {
+      setSaveError("No fue posible determinar la clave primaria del registro");
       return;
-    }
-
-    const recordKeyValues:
-      Array<string | number> = [];
-
-    for (const columnName of tab.pk_columns) {
-      const value =
-        selectedRecord[
-          columnName.toLowerCase()
-        ];
-
-      if (
-        typeof value !== "string" &&
-        typeof value !== "number"
-      ) {
-        setSaveError(
-          "No fue posible determinar la clave primaria del registro"
-        );
-        return;
-      }
-
-      recordKeyValues.push(value);
     }
 
     const confirmed =
@@ -854,15 +843,12 @@ export default function DynamicTab({
     setSaveMessage(null);
 
     try {
-      await deleteRecord(
-        tab.data_endpoint,
-        recordKeyValues
-      );
+      await deleteContextualRecord(tab, ancestors, identity);
 
       resetAfterDelete();
     } catch (error) {
       console.error(
-        `Error eliminando registro en ${tab.data_endpoint}`,
+        `Error eliminando registro en ${tab.crud_endpoints?.DELETE}`,
         error
       );
 
@@ -905,7 +891,7 @@ export default function DynamicTab({
 
   async function handleNewRecord() {
 
-    if (tab.isinsertrecord === false)
+    if (!canWrite("POST") || saving)
       return;
 
     setSaveError(null);
@@ -969,6 +955,7 @@ export default function DynamicTab({
 
 
   function handleEditRecord() {
+    if (!canWrite("PUT") || saving || !getRecordIdentity(tab, record)) return;
     setSaveError(null);
     setSaveMessage(null);
 
@@ -987,6 +974,7 @@ export default function DynamicTab({
       };
 
       setRecord(restoredRecord);
+      recordRef.current = restoredRecord;
 
       void reevaluateRecordState(
         restoredRecord
@@ -998,50 +986,16 @@ export default function DynamicTab({
   }
 
 
-  function getRecordKeyValues():
-    Array<string | number> | undefined {
-
-    if (
-      !tab.pk_columns ||
-      tab.pk_columns.length === 0
-    ) {
-      return undefined;
-    }
-
-    const values:
-      Array<string | number> = [];
-
-    for (
-      const columnName
-      of tab.pk_columns
-    ) {
-
-      const value =
-        record[
-          columnName.toLowerCase()
-        ];
-
-      if (
-        typeof value !== "string" &&
-        typeof value !== "number"
-      ) {
-        return undefined;
-      }
-
-      values.push(value);
-    }
-
-    return values;
+  function getRecordKeyValues(): Array<string | number> | undefined {
+    // Durante la edición, la identidad pertenece al registro original.
+    const identity = getRecordIdentity(tab, isEditing && originalRecord ? originalRecord : record);
+    return identity ? identityPathValues(tab, identity) ?? undefined : undefined;
   }
 
 
-  function getDocumentRecordId(): string | number | undefined {
-  const keyValues = getRecordKeyValues();
-
-  if (!keyValues || keyValues.length !== 1) return undefined;
-
-  return keyValues[0];
-}
+  function getDocumentRecordId(): number | undefined {
+    return getLegacyRecordId(tab, isEditing && originalRecord ? originalRecord : record);
+  }
 
 
   async function handleSaveNewRecord() {
@@ -1049,12 +1003,18 @@ export default function DynamicTab({
       return;
     }
 
-    const createEndpoint = tab.create_endpoint ?? tab.data_endpoint;
+    const createEndpoint = tab.crud_endpoints?.POST;
+    const readEndpoint = tab.crud_endpoints?.GET ?? tab.data_endpoint;
 
-    if (!createEndpoint) {
+    if (!createEndpoint || !readEndpoint) {
       setSaveError(
         "La pestaña no posee un endpoint REST configurado para creación"
       );
+      return;
+    }
+
+    if (!ancestors) {
+      setSaveError("No se dispone del contexto ancestral completo");
       return;
     }
 
@@ -1062,7 +1022,8 @@ export default function DynamicTab({
       validateCreateRecord(
         tab,
         record,
-        fieldStates
+        fieldStates,
+        true
       );
 
     if (missingFields.length > 0) {
@@ -1079,36 +1040,32 @@ export default function DynamicTab({
     setSaveError(null);
     setSaveMessage(null);
 
+    let persisted = false;
     try {
       const payload =
         buildCreatePayload(
           tab,
-          record
+          record,
+          true
         );
 
-      const createdId =
-        await createRecord(
-          createEndpoint,
-          payload
-        );
+      const identity = await createContextualRecord(tab, ancestors, payload);
 
-      if (!tab.data_endpoint) {
-        throw new Error(
-          "El registro fue creado pero la pestaña no posee un endpoint REST para recuperarlo"
-        );
-      }
+      persisted = true;
+      // El alta ya fue confirmada: no permitir repetirla si falla la lectura.
+      setIsNewRecord(false);
+      setIsNavigationDetached(true);
+      setRecord({});
+      recordRef.current = {};
+      setOriginalRecord(null);
+      onRecordChange(tab.ad_tab_id, null);
+      const keyValues = identityPathValues(tab, identity);
+      if (!keyValues)
+        throw new Error("El registro fue creado pero su identidad no es válida");
 
-      /*
-       * El alta y la navegación son contextos distintos.
-       * No intentamos inferir en qué posición quedó el registro:
-       * lo recuperamos directamente por su clave y lo mantenemos
-       * como registro actual.
-       */
-      const createdRecord =
-        await getRecordByKey(
-          tab.data_endpoint,
-          [createdId]
-        );
+      const createdRecord = readEndpoint.startsWith("/v1.0/genericidentity/")
+        ? await getRecordByIdentity(readEndpoint, identity)
+        : await getRecordByKey(readEndpoint, keyValues);
 
       if (!createdRecord) {
         throw new Error(
@@ -1140,11 +1097,7 @@ export default function DynamicTab({
         false
       );
 
-      setSaveMessage(
-        createdId
-          ? `Registro creado correctamente. ID: ${createdId}`
-          : "Registro creado correctamente."
-      );
+      setSaveMessage("Registro creado correctamente.");
 
     } catch (error) {
       console.error(
@@ -1153,9 +1106,8 @@ export default function DynamicTab({
       );
 
       setSaveError(
-        error instanceof Error
-          ? error.message
-          : "No fue posible crear el registro"
+        persisted ? "El registro fue creado pero no pudo recuperarse nuevamente." :
+          error instanceof Error ? error.message : "No fue posible crear el registro"
       );
 
     } finally {
@@ -1165,9 +1117,9 @@ export default function DynamicTab({
 
 
   async function handleSaveEditedRecord() {
-    if (!tab.data_endpoint) {
+    if (!tab.crud_endpoints?.PUT || !(tab.crud_endpoints.GET ?? tab.data_endpoint)) {
       setSaveError(
-        "La pestaña no posee un endpoint REST configurado"
+        "La pestaña no admite modificaciones contextuales"
       );
       return;
     }
@@ -1179,10 +1131,15 @@ export default function DynamicTab({
       return;
     }
 
-    const recordKeyValues =
-      getRecordKeyValues();
+    if (!ancestors) {
+      setSaveError("No se dispone del contexto ancestral completo");
+      return;
+    }
 
-    if (!recordKeyValues) {
+    const identity = getRecordIdentity(tab, originalRecord);
+    const recordKeyValues = identity ? identityPathValues(tab, identity) : null;
+
+    if (!identity || !recordKeyValues) {
       setSaveError(
         "No fue posible determinar la clave primaria del registro"
       );
@@ -1193,7 +1150,8 @@ export default function DynamicTab({
       validateUpdateRecord(
         tab,
         record,
-        fieldStates
+        fieldStates,
+        true
       );
 
     if (missingFields.length > 0) {
@@ -1215,7 +1173,8 @@ export default function DynamicTab({
         buildUpdatePayload(
           tab,
           record,
-          originalRecord
+          originalRecord,
+          true
         );
 
       if (
@@ -1229,17 +1188,15 @@ export default function DynamicTab({
         return;
       }
 
-      await updateRecord(
-        tab.data_endpoint,
-        recordKeyValues,
-        payload
-      );
+      await updateContextualRecord(tab, ancestors, identity, payload);
+      setIsEditing(false);
 
-      const updatedRecord =
-        await getRecordByKey(
-          tab.data_endpoint,
-          recordKeyValues
-        );
+      const endpoint = tab.crud_endpoints.GET ?? tab.data_endpoint;
+      const updatedRecord = endpoint
+        ? endpoint.startsWith("/v1.0/genericidentity/")
+          ? await getRecordByIdentity(endpoint, identity)
+          : await getRecordByKey(endpoint, recordKeyValues)
+        : null;
 
       if (!updatedRecord) {
         setSaveError(
@@ -1251,6 +1208,7 @@ export default function DynamicTab({
       }
 
       setRecord(updatedRecord);
+      recordRef.current = updatedRecord;
 
       setOriginalRecord({
         ...updatedRecord,
@@ -1317,58 +1275,7 @@ export default function DynamicTab({
   }
 
   async function handleDeleteRecord() {
-    if (!tab.data_endpoint) {
-      setSaveError(
-        "La pestaña no posee un endpoint REST configurado"
-      );
-      return;
-    }
-
-    const recordKeyValues =
-      getRecordKeyValues();
-
-    if (!recordKeyValues) {
-      setSaveError(
-        "No fue posible determinar la clave primaria del registro"
-      );
-      return;
-    }
-
-    const confirmed =
-      window.confirm(
-        "¿Confirma eliminar este registro?\n\nEsta operación no puede deshacerse."
-      );
-
-    if (!confirmed)
-      return;
-
-    setSaving(true);
-    setSaveError(null);
-    setSaveMessage(null);
-
-    try {
-      await deleteRecord(
-        tab.data_endpoint,
-        recordKeyValues
-      );
-
-      resetAfterDelete();
-
-    } catch (error) {
-      console.error(
-        `Error eliminando registro en ${tab.data_endpoint}`,
-        error
-      );
-
-      setSaveError(
-        error instanceof Error
-          ? error.message
-          : "No fue posible eliminar el registro"
-      );
-
-    } finally {
-      setSaving(false);
-    }
+    await deleteSelectedRecord(isEditing && originalRecord ? originalRecord : record);
   }
 
 
@@ -1560,14 +1467,7 @@ export default function DynamicTab({
   const documentTab = ownDocumentAction ? tab : parentDocumentAction ? parentTab : undefined;
   const documentRecord = ownDocumentAction ? record : parentRecord;
   const documentActionField = ownDocumentAction ?? parentDocumentAction;
-  const documentIdField = documentTab?.fields.find((field) => field.iskey);
-  const documentIdValue = documentIdField && documentRecord
-    ? documentRecord[documentIdField.columnname.toLowerCase()]
-    : undefined;
-  const documentRecordId =
-    typeof documentIdValue === "string" || typeof documentIdValue === "number"
-      ? documentIdValue
-      : undefined;
+  const documentRecordId = documentTab ? getLegacyRecordId(documentTab, documentRecord) : undefined;
   const docStatusField = documentTab?.fields.find(
     (field) => field.columnname.toLowerCase() === "docstatus"
   );
@@ -1655,7 +1555,7 @@ export default function DynamicTab({
           field={field}
           tableName={tab.tablename}
           recordId={getDocumentRecordId()}
-          disabled={isNewRecord || isEditing}
+          disabled={isNewRecord || isEditing || getDocumentRecordId() === undefined}
           onProcessed={() => setRefreshToken((current) => current + 1)}
         />
       );
@@ -2170,11 +2070,14 @@ export default function DynamicTab({
 
 
   useEffect(() => {
-    if (isNewRecord || isNavigationDetached)
+    if (isNewRecord || isEditing || isNavigationDetached)
       return;
 
-    if (!tab.data_endpoint) {
+    if (!(tab.crud_endpoints?.GET ?? tab.data_endpoint)) {
       setRecord({});
+      recordRef.current = {};
+      setOriginalRecord(null);
+      stateEvaluationRef.current += 1;
       setFieldStates([]);
       setTotalCount(0);
       onRecordChange(tab.ad_tab_id, null);
@@ -2189,38 +2092,24 @@ export default function DynamicTab({
     */
     if (tab.parent_ad_tab_id !== undefined && !parentValues) {
       setRecord({});
+      recordRef.current = {};
+      setOriginalRecord(null);
+      stateEvaluationRef.current += 1;
       setFieldStates([]);
       setTotalCount(0);
       onRecordChange(tab.ad_tab_id, null);
       return;
     }
 
-    /*
-     * /tabs/{id}/records aporta la semántica completa de AD_Tab,
-     * pero actualmente requiere una clave simple numérica.
-     *
-     * Las tablas con clave compuesta (por ejemplo M_ProductPrice)
-     * continúan navegándose mediante su endpoint REST específico,
-     * como ocurría antes de incorporar la navegación contextual.
-     */
+    // La lectura contextual soporta también identidades compuestas.
     let cancelled = false;
-    const recordRequest =
-      (tab.pk_columns?.length ?? 0) > 1
-        ? getRecord(
-            tab.data_endpoint,
-            page,
-            buildDataEndpointFilter()
-          ).then(({ record, totalCount }) => ({
-            records: record ? [record] : [],
-            totalCount,
-          }))
-        : getTabRecords(tab.ad_tab_id, {
-            parent_values: parentValues,
-            filter: buildRecordFilter(),
-            limit: 1,
-            page,
-            include_total: true,
-          });
+    const recordRequest = getTabRecords(tab.ad_tab_id, {
+      parent_values: parentValues,
+      filter: buildRecordFilter(),
+      limit: 1,
+      page,
+      include_total: true,
+    });
 
     recordRequest
       .then(({ records, totalCount }) => {
@@ -2284,6 +2173,7 @@ export default function DynamicTab({
     page,
     parentRecord,
     isNewRecord,
+    isEditing,
     isNavigationDetached,
     refreshToken,
     searchFilter,
@@ -2556,6 +2446,7 @@ export default function DynamicTab({
               <Button
             onClick={handleNewRecord}
             disabled={
+              !canWrite("POST") ||
               viewMode !== "form" ||
               tab.isreadonly === true ||
               tab.isinsertrecord === false ||
@@ -2575,6 +2466,7 @@ export default function DynamicTab({
               <Button
             onClick={handleEditRecord}
             disabled={
+              !canWrite("PUT") ||
               viewMode !== "form" ||
               tab.isreadonly === true ||
               isNewRecord ||
@@ -2595,6 +2487,7 @@ export default function DynamicTab({
               <Button
             onClick={handleDeleteRecord}
             disabled={
+              !canWrite("DELETE") ||
               viewMode !== "form" ||
               tab.isreadonly === true ||
               isNewRecord ||
@@ -2924,7 +2817,7 @@ export default function DynamicTab({
                   field={field}
                   tableName={tab.tablename}
                   recordId={getDocumentRecordId()}
-                  disabled={isNewRecord || isEditing || saving || calloutPending}
+                  disabled={isNewRecord || isEditing || saving || calloutPending || getDocumentRecordId() === undefined}
                   onProcessed={() => setRefreshToken((current) => current + 1)}
                 />
               ))}
@@ -3130,6 +3023,8 @@ export default function DynamicTab({
               state={listViewState}
               onStateChange={setListViewState}
               onSelectRecord={handleGridSelectRecord}
+              canEdit={canWrite("PUT") && !saving}
+              canDelete={canWrite("DELETE") && !saving}
               onEditRecord={handleListEditRecord}
               onDeleteRecord={handleListDeleteRecord}
             />

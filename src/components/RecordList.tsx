@@ -1,3 +1,4 @@
+import { getLegacyRecordId, getRecordIdentity, identityKey } from "../utils/recordIdentity";
 import {
   useEffect,
   useMemo,
@@ -73,6 +74,9 @@ interface Props {
     recordPage: number
   ) => void;
 
+  canEdit: boolean;
+  canDelete: boolean;
+
   onEditRecord: (
     record: Record<string, unknown>,
     recordPage: number
@@ -108,6 +112,8 @@ export default function RecordList({
   state,
   onStateChange,
   onSelectRecord,
+  canEdit,
+  canDelete,
   onEditRecord,
   onDeleteRecord,
   onProcessed,
@@ -141,7 +147,10 @@ export default function RecordList({
 
   const docStatusField = tab.fields.find((field) => field.columnname.toLowerCase() === "docstatus" && field.isdisplayed !== false);
   const docActionField = tab.fields.find((field) => field.columnname.toLowerCase() === "docaction" && field.reference?.button_type === "document-action" && field.isdisplayed !== false);
-  const keyField = tab.fields.find((field) => field.iskey);
+  const keyField = tab.pk_columns?.length === 1
+    ? tab.fields.find((field) => field.iskey && field.columnname.toLowerCase() === tab.pk_columns?.[0].toLowerCase()
+      && field.columnname.toLowerCase() === `${tab.tablename.toLowerCase()}_id`)
+    : undefined;
   const [processedVersion, setProcessedVersion] = useState(0);
 
   const listFields = useMemo(() => {
@@ -608,6 +617,11 @@ export default function RecordList({
   }
 
 
+  function rowIdentityKey(record: Record<string, unknown>, rowIndex: number): string {
+    const identity = getRecordIdentity(tab, record);
+    return identity ? identityKey(identity) : `missing:${tab.ad_tab_id}:${listPage}:${rowIndex}`;
+  }
+
   function handleSelectRecord(
     record: Record<string, unknown>,
     rowIndex: number
@@ -1009,7 +1023,7 @@ export default function RecordList({
             rowIndex
           ) => (
             <Paper
-              key={`${listPage}-${rowIndex}`}
+              key={rowIdentityKey(record, rowIndex)}
               variant="outlined"
               onClick={() =>
                 handleSelectRecord(
@@ -1148,8 +1162,8 @@ export default function RecordList({
                 }}
               >
                 {docActionField && keyField && (() => {
-                  const id = record[keyField.columnname.toLowerCase()];
-                  return id !== null && id !== undefined && id !== "" ? (
+                  const id = getLegacyRecordId(tab, record);
+                  return id !== undefined ? (
                     <Box onClick={(event) => event.stopPropagation()}>
                       <DocumentActionButton
                         tableName={tab.tablename}
@@ -1160,8 +1174,8 @@ export default function RecordList({
                     </Box>
                   ) : null;
                 })()}
-                <Tooltip title="Editar"><span><Button size="small" variant="text" aria-label="Editar" disabled={tab.isreadonly === true} onClick={(event) => handleEditRecord(event, record, rowIndex)}><EditIcon fontSize="small" /></Button></span></Tooltip>
-                <Tooltip title="Eliminar"><span><Button size="small" variant="text" color="error" aria-label="Eliminar" disabled={tab.isreadonly === true} onClick={(event) => handleDeleteRecord(event, record)}><DeleteIcon fontSize="small" /></Button></span></Tooltip>
+                <Tooltip title="Editar"><span><Button size="small" variant="text" aria-label="Editar" disabled={!canEdit || !getRecordIdentity(tab, record)} onClick={(event) => handleEditRecord(event, record, rowIndex)}><EditIcon fontSize="small" /></Button></span></Tooltip>
+                <Tooltip title="Eliminar"><span><Button size="small" variant="text" color="error" aria-label="Eliminar" disabled={!canDelete || !getRecordIdentity(tab, record)} onClick={(event) => handleDeleteRecord(event, record)}><DeleteIcon fontSize="small" /></Button></span></Tooltip>
               </Box>
 
             </Paper>

@@ -22,6 +22,20 @@ const SERVER_MANAGED_COLUMNS =
   ]);
 
 
+export function isIdentityColumn(tab: WindowSchemaTab, field: WindowSchemaField): boolean {
+  return field.iskey || (tab.pk_columns ?? []).some(column => column.toLowerCase() === field.columnname.toLowerCase());
+}
+
+export function isGeneratedIdentityColumn(tab: WindowSchemaTab, field: WindowSchemaField): boolean {
+  return field.iskey && (tab.pk_columns?.length ?? 0) === 1
+    && tab.pk_columns?.[0].toLowerCase() === field.columnname.toLowerCase()
+    && field.columnname.toLowerCase() === tab.tablename.toLowerCase() + "_id";
+}
+
+export function isContextualParentColumn(tab: WindowSchemaTab, field: WindowSchemaField): boolean {
+  return tab.tablevel > 0 && tab.link_columnname?.toLowerCase() === field.columnname.toLowerCase();
+}
+
 function isEmptyValue(
   value: unknown
 ): boolean {
@@ -54,7 +68,8 @@ function isEmptyValue(
  */
 export function buildCreatePayload(
   tab: WindowSchemaTab,
-  record: Record<string, unknown>
+  record: Record<string, unknown>,
+  contextual = false
 ): Record<string, unknown> {
 
   const payload:
@@ -68,10 +83,10 @@ export function buildCreatePayload(
 
 
     /*
-     * La PK de un registro nuevo será
-     * generada por Libertya.
+     * Omitir la identidad autogenerada y el vínculo parental.
+     * Las claves explícitas deben formar parte del payload contextual.
      */
-    if (field.iskey) {
+    if (contextual ? isGeneratedIdentityColumn(tab, field) || isContextualParentColumn(tab, field) : field.iskey) {
       return;
     }
 
@@ -124,6 +139,29 @@ export function buildCreatePayload(
   });
 
 
+  if (contextual) {
+    // Validar el payload real, incluso si una PK no tiene AD_Field visible.
+    const columns = tab.pk_columns ?? [];
+    if (columns.length === 0)
+      throw new Error("No se dispone de la identidad de la tabla");
+
+    const missing = columns.filter(column => {
+      const name = column.toLowerCase();
+      const generated = columns.length === 1 && name === tab.tablename.toLowerCase() + "_id"
+        && (tab.crud_endpoints?.POST === `/v1.0/windowrecords/${tab.ad_tab_id}/records`
+          || (tab.tablevel === 0 && !!tab.crud_endpoints?.POST
+            && !/^\/v1\.0\/(generic|genericidentity|windowrecords|windowidentity)\//i.test(tab.crud_endpoints.POST)
+            && (tab.crud_endpoints.POST === tab.create_endpoint || tab.crud_endpoints.POST === tab.data_endpoint)));
+      const parent = tab.tablevel > 0 && name === tab.link_columnname?.toLowerCase();
+      if (generated || parent) return false;
+      const value = payload[name];
+      return !(typeof value === "string" && value.trim().length > 0)
+        && !(typeof value === "number" && Number.isSafeInteger(value));
+    });
+    if (missing.length > 0)
+      throw new Error("Complete los componentes de identidad: " + missing.join(", "));
+  }
+
   return payload;
 }
 
@@ -139,11 +177,18 @@ export function buildCreatePayload(
 export function validateCreateRecord(
   tab: WindowSchemaTab,
   record: Record<string, unknown>,
-  fieldStates: WindowRecordFieldState[]
+  fieldStates: WindowRecordFieldState[],
+  contextual = false
 ): WindowSchemaField[] {
 
   return tab.fields.filter(
     (field) => {
+
+      if (contextual && (isGeneratedIdentityColumn(tab, field) || isContextualParentColumn(tab, field)))
+        return false;
+
+      if (contextual && (tab.pk_columns ?? []).some(column => column.toLowerCase() === field.columnname.toLowerCase()))
+        return isEmptyValue(record[field.columnname.toLowerCase()]);
 
       if (!field.ismandatory) {
         return false;
@@ -195,7 +240,8 @@ export function validateCreateRecord(
 export function buildUpdatePayload(
   tab: WindowSchemaTab,
   record: Record<string, unknown>,
-  originalRecord: Record<string, unknown>
+  originalRecord: Record<string, unknown>,
+  contextual = false
 ): Record<string, unknown> {
 
   const payload: Record<string, unknown> = {};
@@ -206,7 +252,7 @@ export function buildUpdatePayload(
   tab.fields.forEach((field) => {
     const columnName = field.columnname.toLowerCase();
 
-    if (field.iskey || pkColumns.has(columnName))
+    if (field.iskey || pkColumns.has(columnName) || (contextual && isContextualParentColumn(tab, field)))
       return;
 
     if (SERVER_MANAGED_COLUMNS.has(columnName))
@@ -252,11 +298,12 @@ export function buildUpdatePayload(
 export function validateUpdateRecord(
   tab: WindowSchemaTab,
   record: Record<string, unknown>,
-  fieldStates: WindowRecordFieldState[]
+  fieldStates: WindowRecordFieldState[],
+  contextual = false
 ): WindowSchemaField[] {
 
   return tab.fields.filter((field) => {
-    if (!field.ismandatory)
+    if (isIdentityColumn(tab, field) || (contextual && isContextualParentColumn(tab, field)) || !field.ismandatory)
       return false;
 
     const state = fieldStates.find(
