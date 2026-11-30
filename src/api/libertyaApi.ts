@@ -1234,6 +1234,19 @@ function legacyRecordPath(endpoint: string, tab: WindowSchemaTab, identity: Reco
   return endpoint.replace("{recordId}", encodeURIComponent(id));
 }
 
+function isSpecificRootEndpoint(tab: WindowSchemaTab, ancestors: AncestorIdentities,
+  endpoint: string, method: "POST" | "PUT" | "DELETE"): boolean {
+  if (tab.tablevel !== 0 || Object.keys(ancestors).length !== 0 || (tab.pk_columns?.length ?? 0) !== 1)
+    return false;
+  if (tab.pk_columns?.[0].toLowerCase() !== tab.tablename.toLowerCase() + "_id")
+    return false;
+  if (!endpoint.startsWith("/v1.0/") || /^\/v1\.0\/(generic|genericidentity|windowrecords|windowidentity)\//i.test(endpoint))
+    return false;
+  return method === "POST"
+    ? endpoint === tab.create_endpoint || endpoint === tab.data_endpoint
+    : endpoint === tab.data_endpoint + "/{id}";
+}
+
 export async function createContextualRecord(tab: WindowSchemaTab, ancestors: AncestorIdentities,
   values: Record<string, unknown>): Promise<RecordIdentity> {
   const endpoint = contextualEndpoint(tab, "POST");
@@ -1246,6 +1259,11 @@ export async function createContextualRecord(tab: WindowSchemaTab, ancestors: An
     const id = (await response.text()).replace(/^"|"$/g, "");
     const keys = tab.pk_columns ?? [];
     identity = keys.length === 1 && /^[0-9]{1,10}$/.test(id) && Number(id) > 0 && Number(id) <= 2147483647
+      ? getRecordIdentity(tab, { [keys[0]]: Number(id) }) : null;
+  } else if (isSpecificRootEndpoint(tab, ancestors, endpoint, "POST")) {
+    const id = await createRecord(endpoint, values);
+    const keys = tab.pk_columns ?? [];
+    identity = /^[0-9]{1,10}$/.test(id) && Number(id) > 0 && Number(id) <= 2147483647
       ? getRecordIdentity(tab, { [keys[0]]: Number(id) }) : null;
   } else {
     throw new Error("Contrato contextual de alta no reconocido");
@@ -1263,6 +1281,8 @@ export async function updateContextualRecord(tab: WindowSchemaTab, ancestors: An
   else if (endpoint === `/v1.0/windowrecords/${tab.ad_tab_id}/records/{recordId}`)
     await identityRequest(legacyRecordPath(endpoint, tab, identity), "PUT",
       { parentValues: legacyParentValues(ancestors), values }, "actualizando registro");
+  else if (isSpecificRootEndpoint(tab, ancestors, endpoint, "PUT"))
+    await updateRecord(tab.data_endpoint!, [legacyRecordPath("{recordId}", tab, identity)], values);
   else
     throw new Error("Contrato contextual de modificación no reconocido");
 }
@@ -1275,6 +1295,8 @@ export async function deleteContextualRecord(tab: WindowSchemaTab, ancestors: An
   else if (endpoint === `/v1.0/windowrecords/${tab.ad_tab_id}/records/{recordId}`)
     await identityRequest(legacyRecordPath(endpoint, tab, identity), "DELETE",
       legacyParentValues(ancestors), "eliminando registro");
+  else if (isSpecificRootEndpoint(tab, ancestors, endpoint, "DELETE"))
+    await deleteRecord(tab.data_endpoint!, [legacyRecordPath("{recordId}", tab, identity)]);
   else
     throw new Error("Contrato contextual de eliminación no reconocido");
 }
