@@ -148,7 +148,10 @@ export function buildCreatePayload(
     const missing = columns.filter(column => {
       const name = column.toLowerCase();
       const generated = columns.length === 1 && name === tab.tablename.toLowerCase() + "_id"
-        && tab.crud_endpoints?.POST === `/v1.0/windowrecords/${tab.ad_tab_id}/records`;
+        && (tab.crud_endpoints?.POST === `/v1.0/windowrecords/${tab.ad_tab_id}/records`
+          || (tab.tablevel === 0 && !!tab.crud_endpoints?.POST
+            && !/^\/v1\.0\/(generic|genericidentity|windowrecords|windowidentity)\//i.test(tab.crud_endpoints.POST)
+            && (tab.crud_endpoints.POST === tab.create_endpoint || tab.crud_endpoints.POST === tab.data_endpoint)));
       const parent = tab.tablevel > 0 && name === tab.link_columnname?.toLowerCase();
       if (generated || parent) return false;
       const value = payload[name];
