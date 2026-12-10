@@ -2,6 +2,9 @@ import { getAncestorIdentities, getRecordIdentity, identityKey, sameIdentity, is
 import { useEffect, useState } from "react";
 
 import {
+  Alert,
+  AlertTitle,
+  CircularProgress,
   Box,
   Button,
   List,
@@ -70,6 +73,8 @@ function App() {
 
   const [windowSchema, setWindowSchema] =
     useState<WindowSchema | null>(null);
+
+  const [windowLoadError, setWindowLoadError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] =
     useState(0);
@@ -167,15 +172,26 @@ function App() {
     setCurrentRecords({});
 
     let cancelled = false;
+    setWindowLoadError(null);
     getWindowSchema(windowId)
-      .then(schema => { if (!cancelled) setWindowSchema(schema); })
+      .then(schema => {
+        if (cancelled) return;
+        if (!schema?.tabs?.length) {
+          setWindowLoadError("No existe un modelo de ventana accesible con el perfil y contexto actuales.");
+          return;
+        }
+        setWindowSchema(schema);
+      })
       .catch((error) => {
         console.error(
           `Error recuperando schema de ventana ${windowId}`,
           error
         );
 
-        if (!cancelled) setWindowSchema(null);
+        if (!cancelled) {
+          setWindowSchema(null);
+          setWindowLoadError("No se pudo recuperar la información de la ventana. Verificá la conexión o intentá nuevamente.");
+        }
       });
     return () => { cancelled = true; };
 
@@ -536,6 +552,7 @@ function App() {
                       return;
                     }
 
+                    setWindowLoadError(null);
                     setMenuOption(option);
                     setWindowSchema(null);
                     setActiveTab(0);
@@ -731,11 +748,26 @@ function App() {
               justifyContent: "center",
             }}
           >
-            <Typography
-              color="text.secondary"
-            >
-              Seleccionar un perfil y una opción de menú para comenzar
-            </Typography>
+            {menuOption?.type === "window" && windowId !== "" ? (
+              windowLoadError ? (
+                <Alert severity="error" sx={{ maxWidth: 560, mx: 2 }}>
+                  <AlertTitle>{menuOption.name}</AlertTitle>
+                  {windowLoadError}
+                  <Box sx={{ mt: 2, display: "flex", justifyContent: "flex-end" }}>
+                    <Button color="inherit" size="small" onClick={handleCloseWindow}>Aceptar</Button>
+                  </Box>
+                </Alert>
+              ) : (
+                <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                  <CircularProgress size={24} />
+                  <Typography color="text.secondary">Cargando ventana...</Typography>
+                </Box>
+              )
+            ) : (
+              <Typography color="text.secondary">
+                {roleId === "" ? "Seleccionar un perfil para comenzar" : "Seleccionar una opción de menú para comenzar"}
+              </Typography>
+            )}
           </Box>
         )}
 
