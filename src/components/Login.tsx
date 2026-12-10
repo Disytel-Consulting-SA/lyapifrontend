@@ -5,11 +5,12 @@ import {
   Box,
   Button,
   Paper,
+  MenuItem,
   TextField,
   Typography,
 } from "@mui/material";
 
-import { login } from "../api/libertyaApi";
+import { login, getLoginOptions, type LoginCompanyOption } from "../api/libertyaApi";
 import { setSession } from "../auth";
 
 import LibertyaLogo from "./LibertyaLogo";
@@ -21,18 +22,21 @@ interface Props {
 }
 
 
-const DEFAULT_CLIENT_ID = Number(
-  import.meta.env.VITE_LIBERTYA_CLIENT_ID ?? 1010016
-);
-
-const DEFAULT_ORG_ID = Number(
-  import.meta.env.VITE_LIBERTYA_ORG_ID ?? 0
-);
-
-
 export default function Login({ onLogin }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [companies, setCompanies] = useState<LoginCompanyOption[] | null>(null);
+  const [clientId, setClientId] = useState<number | "">("");
+  const [orgId, setOrgId] = useState<number | "">("");
+  const company = companies?.find(item => item.ad_client_id === clientId);
+  const organizations = company?.organizations ?? [];
+
+  function chooseCompany(id: number | "", options = companies) {
+    setClientId(id);
+    const orgs = options?.find(item => item.ad_client_id === id)?.organizations ?? [];
+    setOrgId(orgs.length === 1 ? orgs[0].ad_org_id : "");
+  }
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,14 +53,32 @@ export default function Login({ onLogin }: Props) {
     setError(null);
 
     try {
+      if (companies === null) {
+        const options = await getLoginOptions(username.trim(), password);
+        if (!options.length) throw new Error("No hay contextos autorizados");
+        setCompanies(options);
+        chooseCompany(options.length === 1 ? options[0].ad_client_id : "", options);
+        return;
+      }
+
+      const organization = organizations.find(item => item.ad_org_id === orgId);
+      if (!company || !organization) {
+        setError("Seleccioná compañía y organización");
+        return;
+      }
+
       const token = await login({
         username: username.trim(),
         password,
-        clientId: DEFAULT_CLIENT_ID,
-        orgId: DEFAULT_ORG_ID,
+        clientId: company.ad_client_id,
+        orgId: organization.ad_org_id,
       });
 
-      setSession(token, username.trim());
+      setSession(token, username.trim(), {
+        clientId: company.ad_client_id, clientName: company.name,
+        orgId: organization.ad_org_id, orgName: organization.name,
+      });
+      setPassword("");
       onLogin();
 
     } catch (err) {
@@ -121,6 +143,7 @@ export default function Login({ onLogin }: Props) {
         </Typography>
 
         <Box component="form" onSubmit={handleSubmit}>
+          {companies === null ? (<>
           <TextField
             label="Usuario"
             value={username}
@@ -145,6 +168,20 @@ export default function Login({ onLogin }: Props) {
             slotProps={{ inputLabel: { shrink: true } }}
           />
 
+          </>) : (<>
+            <Typography variant="body2" color="text.secondary">{username.trim()}</Typography>
+            <TextField select label="Compañía" value={clientId} fullWidth margin="normal"
+              disabled={loading} slotProps={{ inputLabel: { shrink: true } }}
+              onChange={event => chooseCompany(Number(event.target.value))}>
+              {companies.map(item => <MenuItem key={item.ad_client_id} value={item.ad_client_id}>{item.name}</MenuItem>)}
+            </TextField>
+            <TextField select label="Organización" value={orgId} fullWidth margin="normal"
+              disabled={loading || !company} slotProps={{ inputLabel: { shrink: true } }}
+              onChange={event => setOrgId(Number(event.target.value))}>
+              {organizations.map(item => <MenuItem key={item.ad_org_id} value={item.ad_org_id}>{item.name}</MenuItem>)}
+            </TextField>
+          </>)}
+
           {error && (
             <Alert severity="error" sx={{ marginTop: 2 }}>
               {error}
@@ -155,26 +192,16 @@ export default function Login({ onLogin }: Props) {
             type="submit"
             variant="contained"
             fullWidth
-            disabled={loading}
+            disabled={loading || (companies !== null && (clientId === "" || orgId === ""))}
             sx={{ marginTop: 3 }}
           >
-            {loading ? "Ingresando..." : "Ingresar"}
+            {loading ? "Procesando..." : companies === null ? "Continuar" : "Ingresar"}
           </Button>
+          {companies !== null && <Button fullWidth disabled={loading} sx={{ marginTop: 1 }}
+            onClick={() => { setCompanies(null); setClientId(""); setOrgId(""); setPassword(""); setError(null); }}>
+            Volver
+          </Button>}
         </Box>
-
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          align="center"
-          sx={{
-            display: "block",
-            marginTop: 3,
-          }}
-        >
-          Compañía: {DEFAULT_CLIENT_ID}
-          {" · "}
-          Organización: {DEFAULT_ORG_ID}
-        </Typography>
       </Paper>
     </Box>
   );

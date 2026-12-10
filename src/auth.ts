@@ -1,4 +1,21 @@
 export const TOKEN_KEY = "libertya_token";
+const SESSION_CONTEXT_KEY = "libertya_session_context";
+export interface SessionContext {
+  clientId: number;
+  clientName: string;
+  orgId: number;
+  orgName: string;
+}
+
+export function getSessionContext(): SessionContext | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(SESSION_CONTEXT_KEY) ?? "null");
+    return value?.token === localStorage.getItem(TOKEN_KEY) ? value.context : null;
+  } catch {
+    return null;
+  }
+}
+
 const USERNAME_KEY = "libertya_username";
 
 const CONTEXT_TOKEN_KEY = "libertya_context_token";
@@ -18,7 +35,8 @@ export const SESSION_EXPIRED_EVENT =
 
 export function setSession(
   token: string,
-  username: string
+  username: string,
+  context: SessionContext
 ) {
   /*
    * /token devuelve el valor con "Bearer " incluido.
@@ -28,6 +46,7 @@ export function setSession(
    */
   clearRole();
   localStorage.setItem(USERNAME_KEY, username);
+  localStorage.setItem(SESSION_CONTEXT_KEY, JSON.stringify({ token, context }));
   observedBaseToken = token;
   localStorage.setItem(TOKEN_KEY, token);
 }
@@ -146,6 +165,7 @@ export function clearSession() {
   observedBaseToken = null;
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USERNAME_KEY);
+  localStorage.removeItem(SESSION_CONTEXT_KEY);
 
   /*
    * Y contexto propio de esta pestaña.

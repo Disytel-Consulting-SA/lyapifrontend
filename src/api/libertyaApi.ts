@@ -25,6 +25,29 @@ export interface LookupValue {
 }
 
 
+export interface LoginOrganizationOption {
+  ad_org_id: number;
+  name: string;
+}
+
+export interface LoginCompanyOption {
+  ad_client_id: number;
+  name: string;
+  organizations: LoginOrganizationOption[];
+}
+
+export async function getLoginOptions(username: string, password: string): Promise<LoginCompanyOption[]> {
+  const response = await fetch(`${BASE_URL}/token/options`, {
+    method: "POST",
+    headers: { username, password },
+  });
+  if (response.status === 403)
+    throw new Error("Usuario, contraseña o contextos autorizados inválidos");
+  if (!response.ok)
+    throw new Error(`Error recuperando contextos: ${response.status}`);
+  return response.json();
+}
+
 export interface LoginParams {
   username: string;
   password: string;
@@ -146,6 +169,7 @@ export interface DocumentActions {
  * clientid
  * orgid
  * expirationminutes
+ * contextselectionrequired
  */
 export async function login(
   params: LoginParams
@@ -185,6 +209,8 @@ export async function login(
 
         orgid:
           String(params.orgId),
+
+        contextselectionrequired: "true",
 
         expirationminutes:
           TOKEN_EXP_MINUTES,
