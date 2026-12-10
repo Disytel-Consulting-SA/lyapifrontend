@@ -33,6 +33,8 @@ import {
   clearRole,
   clearSession,
   getRoleId,
+  getToken,
+  isCurrentBaseSession,
   getUsername,
   isAuthenticated,
   SESSION_EXPIRED_EVENT,
@@ -115,11 +117,10 @@ function App() {
       * Si desapareció el token global, la sesión
       * fue cerrada desde otra pestaña.
       */
-      if (
-        event.key === TOKEN_KEY &&
-        event.newValue === null
-      ) {
-        handleSessionExpired();
+      if ((event.key === TOKEN_KEY || event.key === null) && !isCurrentBaseSession()) {
+        clearRole();
+        // Desmontar todo el contexto anterior, incluidas cachés y peticiones pendientes.
+        window.location.reload();
       }
     }
 
@@ -165,16 +166,18 @@ function App() {
     setActiveTab(0);
     setCurrentRecords({});
 
+    let cancelled = false;
     getWindowSchema(windowId)
-      .then(setWindowSchema)
+      .then(schema => { if (!cancelled) setWindowSchema(schema); })
       .catch((error) => {
         console.error(
           `Error recuperando schema de ventana ${windowId}`,
           error
         );
 
-        setWindowSchema(null);
+        if (!cancelled) setWindowSchema(null);
       });
+    return () => { cancelled = true; };
 
   }, [
     authenticated,
@@ -273,9 +276,11 @@ function App() {
 
   async function handleRoleChange(role: RoleOption) {
     try {
+      const previousToken = getToken();
       const contextualToken =
         await selectRole(role.ad_role_id);
 
+      if (!isCurrentBaseSession() || getToken() !== previousToken) return;
       setToken(contextualToken);
 
       setRole(
@@ -290,6 +295,7 @@ function App() {
       setWindowSchema(null);
       setActiveTab(0);
       setCurrentRecords({});
+      setCurrentPages({});
 
     } catch (error) {
       console.error(

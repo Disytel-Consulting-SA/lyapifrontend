@@ -2,6 +2,13 @@ export const TOKEN_KEY = "libertya_token";
 const USERNAME_KEY = "libertya_username";
 
 const CONTEXT_TOKEN_KEY = "libertya_context_token";
+const CONTEXT_BASE_KEY = "libertya_context_base";
+let observedBaseToken = localStorage.getItem(TOKEN_KEY);
+
+export function isCurrentBaseSession(): boolean {
+  return observedBaseToken === localStorage.getItem(TOKEN_KEY);
+}
+
 const ROLE_ID_KEY = "libertya_role_id";
 const ROLE_NAME_KEY = "libertya_role_name";
 
@@ -19,8 +26,10 @@ export function setSession(
    * La autenticación base se comparte entre todas
    * las pestañas del navegador.
    */
-  localStorage.setItem(TOKEN_KEY, token);
+  clearRole();
   localStorage.setItem(USERNAME_KEY, username);
+  observedBaseToken = token;
+  localStorage.setItem(TOKEN_KEY, token);
 }
 
 
@@ -32,6 +41,10 @@ export function setToken(token: string) {
    * El contexto pertenece exclusivamente a esta
    * pestaña.
    */
+  if (!isCurrentBaseSession() || observedBaseToken === null)
+    throw new Error("La sesión base cambió");
+
+  sessionStorage.setItem(CONTEXT_BASE_KEY, observedBaseToken);
   sessionStorage.setItem(
     CONTEXT_TOKEN_KEY,
     token
@@ -49,6 +62,11 @@ export function getToken(): string | null {
    */
   if (baseToken === null) {
     return null;
+  }
+
+  if (sessionStorage.getItem(CONTEXT_BASE_KEY) !== baseToken) {
+    clearRole();
+    return baseToken;
   }
 
   return (
@@ -80,6 +98,8 @@ export function setRole(
 
 
 export function getRoleId(): number | null {
+  getToken();
+  if (!sessionStorage.getItem(CONTEXT_TOKEN_KEY)) return null;
   const value =
     sessionStorage.getItem(ROLE_ID_KEY);
 
@@ -90,6 +110,8 @@ export function getRoleId(): number | null {
 
 
 export function getRoleName(): string | null {
+  getToken();
+  if (!sessionStorage.getItem(CONTEXT_TOKEN_KEY)) return null;
   return sessionStorage.getItem(
     ROLE_NAME_KEY
   );
@@ -97,6 +119,7 @@ export function getRoleName(): string | null {
 
 
 export function clearRole() {
+  sessionStorage.removeItem(CONTEXT_BASE_KEY);
   sessionStorage.removeItem(
     CONTEXT_TOKEN_KEY
   );
@@ -120,6 +143,7 @@ export function clearSession() {
   /*
    * Logout de la sesión global.
    */
+  observedBaseToken = null;
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USERNAME_KEY);
 
@@ -135,6 +159,7 @@ export function clearSession() {
  * de la aplicación.
  */
 export function expireSession() {
+  if (!isCurrentBaseSession()) return;
   clearSession();
 
   window.dispatchEvent(

@@ -11,6 +11,7 @@ import type { ProcessExecuteRequest, ProcessExecuteResponse, ProcessSchema, Proc
 import {
   expireSession,
   getToken,
+  isCurrentBaseSession,
 } from "../auth";
 
 
@@ -278,6 +279,9 @@ async function authenticatedFetch(
   expireOnForbidden = true
 ): Promise<Response> {
 
+  if (!isCurrentBaseSession())
+    throw new Error("La sesión base cambió");
+
   const token =
     getToken();
 
@@ -340,6 +344,9 @@ async function authenticatedFetch(
    * Invalidamos la sesión local y notificamos
    * a App mediante SESSION_EXPIRED_EVENT.
    */
+  if (!isCurrentBaseSession() || getToken() !== token)
+    throw new Error("El contexto de la petición cambió");
+
   if (response.status === 401 || (response.status === 403 &&
     (expireOnForbidden || response.headers.get("X-Libertya-Session-Invalid") === "true"))) {
 

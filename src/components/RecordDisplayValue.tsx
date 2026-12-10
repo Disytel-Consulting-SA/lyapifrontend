@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { getToken } from "../auth";
 import { getLookupValues } from "../api/libertyaApi";
 
 import type { WindowSchemaField } from "../types/metadata";
@@ -26,6 +27,8 @@ const referenceValueCache = new Map<string, string>();
  * simultáneamente múltiples requests antes de que el primero
  * alcance a completar el cache.
  */
+let cacheToken: string | null = null;
+
 const pendingReferenceRequests =
   new Map<string, Promise<string>>();
 
@@ -41,6 +44,12 @@ function ReferencedValue({
   value,
 }: ReferencedValueProps) {
 
+  const token = getToken();
+  if (cacheToken !== token) {
+    referenceValueCache.clear();
+    pendingReferenceRequests.clear();
+    cacheToken = token;
+  }
   const endpoint = field.reference?.endpoint;
   const cacheKey =
     endpoint ? `${endpoint}|${value}` : "";
@@ -88,7 +97,7 @@ function ReferencedValue({
               ? values[0].name
               : value;
 
-          referenceValueCache.set(
+          if (cacheToken === token && getToken() === token) referenceValueCache.set(
             key,
             resolvedValue
           );
@@ -105,7 +114,7 @@ function ReferencedValue({
            * Si no podemos resolverlo,
            * mantenemos el ID.
            */
-          referenceValueCache.set(
+          if (cacheToken === token && getToken() === token) referenceValueCache.set(
             key,
             value
           );
@@ -113,7 +122,8 @@ function ReferencedValue({
           return value;
         })
         .finally(() => {
-          pendingReferenceRequests.delete(key);
+          if (pendingReferenceRequests.get(key) === request)
+            pendingReferenceRequests.delete(key);
         });
 
       pendingReferenceRequests.set(
@@ -134,6 +144,7 @@ function ReferencedValue({
     endpoint,
     value,
     field.columnname,
+    token,
   ]);
 
 
