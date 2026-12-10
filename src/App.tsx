@@ -39,6 +39,7 @@ import {
   getToken,
   isCurrentBaseSession,
   getUsername,
+  getSessionContext,
   isAuthenticated,
   SESSION_EXPIRED_EVENT,
   setRole,
@@ -232,6 +233,8 @@ function App() {
     );
   }
 
+
+  const sessionContext = getSessionContext();
 
   const selectedTab: WindowSchemaTab | undefined =
     windowSchema?.tabs[activeTab];
@@ -525,6 +528,26 @@ function App() {
                 Salir
               </Button>
             </Box>
+
+            {sessionContext && (
+              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1.5, mt: 1 }}>
+                {[
+                  { label: "Compañía", name: sessionContext.clientName },
+                  { label: "Organización", name: sessionContext.orgName },
+                ].map(({ label, name }) => (
+                  <Box key={label} sx={{ minWidth: 0 }}>
+                    <Typography variant="caption" color="text.secondary" display="block">
+                      {label}
+                    </Typography>
+                    <Tooltip title={name}>
+                      <Typography variant="body2" fontWeight={500} noWrap>
+                        {name}
+                      </Typography>
+                    </Tooltip>
+                  </Box>
+                ))}
+              </Box>
+            )}
           </Box>
 
 
