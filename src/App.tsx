@@ -461,10 +461,10 @@ function App() {
               <LibertyaLogo width={185} />
             </Box>
             <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.5 }}>
-              <ThemeModeToggle />
               <Button variant="outlined" size="small" onClick={() => setLogoutConfirmOpen(true)}>
                 Salir
               </Button>
+              <ThemeModeToggle />
             </Box>
             <Tooltip title="Ocultar barra lateral">
               <IconButton size="small" onClick={() => setSidebarOpen(false)}
@@ -476,15 +476,15 @@ function App() {
 
           {/* CONTEXTO DE SESIÓN */}
           <Box sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: "divider" }}>
-            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", columnGap: 1.5, rowGap: 0.75, px: 1, py: 0.75, borderRadius: 1, backgroundColor: "action.hover" }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", columnGap: 0.75, px: 1, py: 0.75, borderRadius: 1, backgroundColor: "action.hover" }}>
               {[
-                { label: "Usuario", name: getUsername() ?? "", fullWidth: true },
+                { label: "Usuario", name: getUsername() ?? "" },
                 ...(sessionContext ? [
-                  { label: "Compañía", name: sessionContext.clientName, fullWidth: false },
-                  { label: "Organización", name: sessionContext.orgName, fullWidth: false },
+                  { label: "Compañía", name: sessionContext.clientName },
+                  { label: "Organización", name: sessionContext.orgName },
                 ] : []),
-              ].map(({ label, name, fullWidth }) => (
-                <Box key={label} sx={{ minWidth: 0, gridColumn: fullWidth ? "1 / -1" : "auto" }}>
+              ].map(({ label, name }) => (
+                <Box key={label} sx={{ minWidth: 0 }}>
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: "0.7rem", lineHeight: 1.4 }}>
                     {label}
                   </Typography>
