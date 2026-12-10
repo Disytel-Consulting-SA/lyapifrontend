@@ -14,6 +14,11 @@ import {
   Typography,
   IconButton,
   Tooltip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
 } from "@mui/material";
 
 import MenuSelector from "./components/MenuSelector";
@@ -67,6 +72,8 @@ function App() {
   const [roleId, setRoleId] =
     useState<number | "">(getRoleId() ?? "");
 
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+
   const [menuOption, setMenuOption] = useState<MenuOption | null>(null);
   const [windowId, setWindowId] = useState<number | "">("");
   const [menuProcessId, setMenuProcessId] = useState<number | null>(null);
@@ -99,6 +106,7 @@ function App() {
    */
   useEffect(() => {
     function handleSessionExpired() {
+      setLogoutConfirmOpen(false);
       /*
       * Cada pestaña debe limpiar su propio contexto.
       */
@@ -343,6 +351,7 @@ function App() {
 
 
   function handleLogout() {
+    setLogoutConfirmOpen(false);
     clearSession();
 
     setRoleId("");
@@ -446,108 +455,47 @@ function App() {
           }}
         >
 
-          {/* BRANDING */}
-          <Box
-            sx={{
-              padding: 2,
-              borderBottom: 1,
-              borderColor: "divider",
-
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-            }}
-          >
-            <Box
-              sx={{
-                flex: 1,
-                minWidth: 0,
-              }}
-            >
+          {/* BRANDING Y CONTROLES DE APLICACIÓN */}
+          <Box sx={{ p: 2, borderBottom: 1, borderColor: "divider", display: "flex", alignItems: "center", gap: 1 }}>
+            <Box sx={{ flex: 1, minWidth: 0, "& img": { maxWidth: "100%" } }}>
               <LibertyaLogo width={185} />
             </Box>
-
-            <Tooltip
-              title="Ocultar barra lateral"
-            >
-              <IconButton
-                size="small"
-                onClick={() =>
-                  setSidebarOpen(false)
-                }
-                sx={{
-                  display: {
-                    xs: "inline-flex",
-                    md: "none",
-                  },
-                }}
-              >
+            <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.5 }}>
+              <ThemeModeToggle />
+              <Button variant="outlined" size="small" onClick={() => setLogoutConfirmOpen(true)}>
+                Salir
+              </Button>
+            </Box>
+            <Tooltip title="Ocultar barra lateral">
+              <IconButton size="small" onClick={() => setSidebarOpen(false)}
+                sx={{ display: { xs: "inline-flex", md: "none" } }}>
                 <MenuOpenIcon />
               </IconButton>
             </Tooltip>
           </Box>
 
-
-          {/* USUARIO */}
-          <Box
-            sx={{
-              paddingX: 2,
-              paddingY: 1.5,
-              borderBottom: 1,
-              borderColor: "divider",
-            }}
-          >
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                gap: 1,
-              }}
-            >
-              <ThemeModeToggle />
-
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{
-                  flex: 1,
-                  minWidth: 0,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {getUsername()}
-              </Typography>
-
-              <Button
-                variant="outlined"
-                size="small"
-                onClick={handleLogout}
-              >
-                Salir
-              </Button>
-            </Box>
-
-            {sessionContext && (
-              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1.5, mt: 1, px: 1, py: 0.75, borderRadius: 1, backgroundColor: "action.hover" }}>
-                {[
-                  { label: "Compañía", name: sessionContext.clientName },
-                  { label: "Organización", name: sessionContext.orgName },
-                ].map(({ label, name }) => (
-                  <Box key={label} sx={{ minWidth: 0 }}>
-                    <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: "0.7rem", lineHeight: 1.4 }}>
-                      {label}
+          {/* CONTEXTO DE SESIÓN */}
+          <Box sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: "divider" }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", columnGap: 1.5, rowGap: 0.75, px: 1, py: 0.75, borderRadius: 1, backgroundColor: "action.hover" }}>
+              {[
+                { label: "Usuario", name: getUsername() ?? "", fullWidth: true },
+                ...(sessionContext ? [
+                  { label: "Compañía", name: sessionContext.clientName, fullWidth: false },
+                  { label: "Organización", name: sessionContext.orgName, fullWidth: false },
+                ] : []),
+              ].map(({ label, name, fullWidth }) => (
+                <Box key={label} sx={{ minWidth: 0, gridColumn: fullWidth ? "1 / -1" : "auto" }}>
+                  <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: "0.7rem", lineHeight: 1.4 }}>
+                    {label}
+                  </Typography>
+                  <Tooltip title={name}>
+                    <Typography variant="body2" fontWeight={600} noWrap>
+                      {name}
                     </Typography>
-                    <Tooltip title={name}>
-                      <Typography variant="body2" fontWeight={600} noWrap>
-                        {name}
-                      </Typography>
-                    </Tooltip>
-                  </Box>
-                ))}
-              </Box>
-            )}
+                  </Tooltip>
+                </Box>
+              ))}
+            </Box>
           </Box>
 
 
@@ -800,6 +748,21 @@ function App() {
         )}
 
       </Box>
+
+      <Dialog open={logoutConfirmOpen} onClose={() => setLogoutConfirmOpen(false)}
+        aria-labelledby="logout-confirm-title" aria-describedby="logout-confirm-description">
+        <DialogTitle id="logout-confirm-title">Cerrar sesión</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ mb: 1 }}>¿Está seguro de que desea cerrar sesión?</Typography>
+          <DialogContentText id="logout-confirm-description">
+            Se cerrará la sesión en todas las pestañas abiertas de Libertya NEXT.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button autoFocus onClick={() => setLogoutConfirmOpen(false)}>Cancelar</Button>
+          <Button variant="contained" onClick={handleLogout}>Cerrar sesión</Button>
+        </DialogActions>
+      </Dialog>
 
       {menuProcessId !== null && (
         <ProcessDialog
