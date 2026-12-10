@@ -752,6 +752,11 @@ function App() {
               windowLoadError ? (
                 <Alert severity="error" sx={{ maxWidth: 560, mx: 2 }}>
                   <AlertTitle>{menuOption.name}</AlertTitle>
+                  {windowLoadError === "No existe un modelo de ventana accesible con el perfil y contexto actuales." && (
+                    <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
+                      Con su perfil y ajustes actuales, no puede acceder a esta información.
+                    </Typography>
+                  )}
                   {windowLoadError}
                   <Box sx={{ mt: 2, display: "flex", justifyContent: "flex-end" }}>
                     <Button color="inherit" size="small" onClick={handleCloseWindow}>Aceptar</Button>
