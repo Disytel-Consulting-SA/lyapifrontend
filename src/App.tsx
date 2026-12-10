@@ -530,17 +530,17 @@ function App() {
             </Box>
 
             {sessionContext && (
-              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1.5, mt: 1 }}>
+              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1.5, mt: 1, px: 1, py: 0.75, borderRadius: 1, backgroundColor: "action.hover" }}>
                 {[
                   { label: "Compañía", name: sessionContext.clientName },
                   { label: "Organización", name: sessionContext.orgName },
                 ].map(({ label, name }) => (
                   <Box key={label} sx={{ minWidth: 0 }}>
-                    <Typography variant="caption" color="text.secondary" display="block">
+                    <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: "0.7rem", lineHeight: 1.4 }}>
                       {label}
                     </Typography>
                     <Tooltip title={name}>
-                      <Typography variant="body2" fontWeight={500} noWrap>
+                      <Typography variant="body2" fontWeight={600} noWrap>
                         {name}
                       </Typography>
                     </Tooltip>
