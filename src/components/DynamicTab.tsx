@@ -58,6 +58,7 @@ import type {
 
 import {
   buildCreatePayload,
+  CONFIDENTIAL_VALUE,
   isIdentityColumn,
   isGeneratedIdentityColumn,
   isContextualParentColumn,
@@ -1342,17 +1343,6 @@ export default function DynamicTab({
     field: WindowSchemaField
   ): boolean {
 
-    /*
-     * Las columnas encriptadas pueden formar parte de la
-     * definición original de la ventana de Libertya, pero
-     * no son expuestas por la REST API.
-     *
-     * Por lo tanto tampoco deben renderizarse en el
-     * frontend dinámico.
-     */
-    if (field.isencrypted === true)
-      return false;
-
     if (field.isdisplayed === false)
       return false;
 
@@ -1547,6 +1537,37 @@ export default function DynamicTab({
         isMetadataReadOnly(field)
       );
 
+
+    if (field.isencrypted === true) {
+      const hasStoredValue = originalRecord?.[field.columnname.toLowerCase()] === CONFIDENTIAL_VALUE;
+      const hasValue = rawValue != null && rawValue !== "";
+      const editing = visualState === "edit";
+      const value = editing
+        ? rawValue === CONFIDENTIAL_VALUE || rawValue == null ? "" : String(rawValue)
+        : hasValue ? "********" : "";
+
+      return (
+        <TextField
+          key={field.ad_field_id}
+          label={field.name}
+          required={field.ismandatory}
+          disabled={!editable}
+          type={editing ? "password" : "text"}
+          value={value}
+          autoComplete="new-password"
+          helperText={editing && hasStoredValue ? "Dejar vacío para conservar el valor existente." : undefined}
+          onChange={(event) => setFieldValue(field,
+            event.target.value === "" && hasStoredValue ? CONFIDENTIAL_VALUE : event.target.value)}
+          onBlur={() => {
+            if (recordRef.current[field.columnname.toLowerCase()] !== CONFIDENTIAL_VALUE)
+              void commitFieldValue(field);
+          }}
+          fullWidth
+          margin="dense"
+          sx={getFieldStateSx(visualState, false)}
+        />
+      );
+    }
 
     if (field.reference?.type === "button") {
       return (
