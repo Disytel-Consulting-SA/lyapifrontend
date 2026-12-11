@@ -1555,6 +1555,7 @@ export default function DynamicTab({
           type={editing ? "password" : "text"}
           value={value}
           autoComplete="new-password"
+          slotProps={{ inputLabel: { shrink: true } }}
           helperText={editing && hasStoredValue ? "Dejar vacío para conservar el valor existente." : undefined}
           onChange={(event) => setFieldValue(field,
             event.target.value === "" && hasStoredValue ? CONFIDENTIAL_VALUE : event.target.value)}
