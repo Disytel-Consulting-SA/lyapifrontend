@@ -5,6 +5,13 @@ import type {
 import type { WindowRecordFieldState } from "../api/libertyaApi";
 import { normalizeDynamicFieldValue } from "./dynamicFieldValue";
 
+export const CONFIDENTIAL_VALUE = "[LYRESTAPI_CONFIDENTIAL_VALUE]";
+
+function isUnchangedConfidentialValue(field: WindowSchemaField, value: unknown): boolean {
+  return field.isencrypted === true &&
+    (value === CONFIDENTIAL_VALUE || value === "" || value == null);
+}
+
 
 /*
  * Valores que no deben provenir del formulario
@@ -125,7 +132,7 @@ export function buildCreatePayload(
      * Esto permite que Libertya aplique su
      * propia lógica cuando corresponda.
      */
-    if (isEmptyValue(value)) {
+    if (field.isencrypted === true ? isUnchangedConfidentialValue(field, value) : isEmptyValue(value)) {
       return;
     }
 
@@ -266,6 +273,14 @@ export function buildUpdatePayload(
 
     const value = record[columnName];
     const originalValue = originalRecord[columnName];
+
+    // Un campo confidencial vacío conserva el valor anterior; nunca implica [NULL].
+    if (field.isencrypted === true) {
+      if (!isUnchangedConfidentialValue(field, value) && value !== originalValue) {
+        payload[columnName] = normalizeDynamicFieldValue(field, value);
+      }
+      return;
+    }
 
     /*
      * No enviar campos que no cambiaron.
