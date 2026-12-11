@@ -274,9 +274,12 @@ export function buildUpdatePayload(
     const value = record[columnName];
     const originalValue = originalRecord[columnName];
 
-    // Un campo confidencial vacío conserva el valor anterior; nunca implica [NULL].
+    // null explícito sobre un valor almacenado representa una limpieza solicitada.
+    // El texto vacío y el marcador conservan el valor anterior.
     if (field.isencrypted === true) {
-      if (!isUnchangedConfidentialValue(field, value) && value !== originalValue) {
+      if (value === null && originalValue === CONFIDENTIAL_VALUE) {
+        payload[columnName] = "[NULL]";
+      } else if (!isUnchangedConfidentialValue(field, value) && value !== originalValue) {
         payload[columnName] = normalizeDynamicFieldValue(field, value);
       }
       return;
