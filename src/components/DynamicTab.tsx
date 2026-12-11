@@ -10,6 +10,8 @@ import {
   Checkbox,
   CircularProgress,
   FormControlLabel,
+  IconButton,
+  InputAdornment,
   MenuItem,
   TextField,
   Tooltip,
@@ -1540,6 +1542,7 @@ export default function DynamicTab({
 
     if (field.isencrypted === true) {
       const hasStoredValue = originalRecord?.[field.columnname.toLowerCase()] === CONFIDENTIAL_VALUE;
+      const clearing = hasStoredValue && rawValue === null;
       const hasValue = rawValue != null && rawValue !== "";
       const editing = visualState === "edit";
       const value = editing
@@ -1555,8 +1558,29 @@ export default function DynamicTab({
           type={editing ? "password" : "text"}
           value={value}
           autoComplete="new-password"
-          slotProps={{ inputLabel: { shrink: true } }}
-          helperText={editing && hasStoredValue ? "Dejar vacío para conservar el valor existente." : undefined}
+          slotProps={{
+            inputLabel: { shrink: true },
+            input: {
+              endAdornment: editing && hasStoredValue && !field.ismandatory ? (
+                <InputAdornment position="end">
+                  <Tooltip title={clearing ? "Restaurar valor existente" : "Eliminar valor existente"}>
+                    <span>
+                      <IconButton
+                        size="small"
+                        disabled={!editable}
+                        aria-label={clearing ? "Restaurar valor existente" : "Eliminar valor existente"}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => setFieldValue(field, clearing ? CONFIDENTIAL_VALUE : null)}
+                      >
+                        {clearing ? <ReplayIcon fontSize="small" /> : <CloseIcon fontSize="small" />}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                </InputAdornment>
+              ) : undefined,
+            },
+          }}
+          helperText={editing && hasStoredValue ? clearing ? "El valor existente se eliminará al guardar." : "Dejar vacío para conservar el valor existente." : undefined}
           onChange={(event) => setFieldValue(field,
             event.target.value === "" && hasStoredValue ? CONFIDENTIAL_VALUE : event.target.value)}
           onBlur={() => {
