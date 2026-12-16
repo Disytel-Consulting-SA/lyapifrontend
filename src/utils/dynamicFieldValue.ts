@@ -41,7 +41,7 @@ export function normalizeDynamicFieldValue(field: DynamicField, value: unknown):
   const type = field.reference?.type;
 
   if (type === "boolean") return normalizeBoolean(value);
-  if (type === "integer") return normalizeInteger(field, value);
+  if (type === "integer" || type === "account") return normalizeInteger(field, value);
 
   if (type === "number" || type === "amount" || type === "quantity" || type === "costprice") {
     return normalizeNumber(field, value);

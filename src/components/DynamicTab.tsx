@@ -80,6 +80,7 @@ import type {
 
 import SearchField from "./SearchField";
 import LocationField from "./LocationField";
+import AccountField from "./AccountField";
 import RecordSearchDialog from "./RecordSearchDialog";
 import RecordGrid from "./RecordGrid";
 import RecordList from "./RecordList";
@@ -138,6 +139,7 @@ function toCalloutValue(field: WindowSchemaField, value: unknown): unknown {
 
   if (
     field.columnname.endsWith("_ID") ||
+    type === "account" ||
     type === "integer" ||
     type === "number" ||
     type === "amount" ||
@@ -1654,6 +1656,10 @@ export default function DynamicTab({
 
         </Box>
       );
+    }
+
+    if (field.reference?.type === "account") {
+      return <AccountField key={field.ad_field_id} field={field} rawValue={rawValue} visualState={visualState} />;
     }
 
     if (

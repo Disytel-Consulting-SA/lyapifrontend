@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { getToken } from "../auth";
-import { getLookupValues } from "../api/libertyaApi";
+import { getLookupValues, getRecordByKey } from "../api/libertyaApi";
 
 import type { WindowSchemaField } from "../types/metadata";
 
@@ -39,7 +39,7 @@ interface ReferencedValueProps {
 }
 
 
-function ReferencedValue({
+export function useReferencedValue({
   field,
   value,
 }: ReferencedValueProps) {
@@ -51,6 +51,7 @@ function ReferencedValue({
     cacheToken = token;
   }
   const endpoint = field.reference?.endpoint;
+  const type = field.reference?.type;
   const cacheKey =
     endpoint ? `${endpoint}|${value}` : "";
 
@@ -64,7 +65,7 @@ function ReferencedValue({
 
 
   useEffect(() => {
-    if (!endpoint || value === "") {
+    if (!endpoint || value === "" || (type === "account" && value === "0")) {
       setDisplayValue(value);
       return;
     }
@@ -84,24 +85,11 @@ function ReferencedValue({
       pendingReferenceRequests.get(key);
 
     if (!request) {
-      request = getLookupValues(
-        endpoint,
-        1,
-        1,
-        undefined,
-        value
-      )
-        .then((values) => {
-          const resolvedValue =
-            values.length > 0
-              ? values[0].name
-              : value;
-
-          if (cacheToken === token && getToken() === token) referenceValueCache.set(
-            key,
-            resolvedValue
-          );
-
+      request = (type === "account"
+        ? getRecordByKey(endpoint, [value]).then(record => typeof record?.combination === "string" ? record.combination : value)
+        : getLookupValues(endpoint, 1, 1, undefined, value).then(values => values.length > 0 ? values[0].name : value))
+        .then((resolvedValue) => {
+          if (cacheToken === token && getToken() === token) referenceValueCache.set(key, resolvedValue);
           return resolvedValue;
         })
         .catch((error) => {
@@ -144,11 +132,16 @@ function ReferencedValue({
     endpoint,
     value,
     field.columnname,
+    type,
     token,
   ]);
 
 
-  return <>{displayValue}</>;
+  return type === "account" && value === "0" ? "" : displayValue;
+}
+
+function ReferencedValue(props: ReferencedValueProps) {
+  return <>{useReferencedValue(props)}</>;
 }
 
 
@@ -216,7 +209,8 @@ export default function RecordDisplayValue({
 
   if (
     type === "lookup" ||
-    type === "search"
+    type === "search" ||
+    type === "account"
   ) {
     return (
       <ReferencedValue
