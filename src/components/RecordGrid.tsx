@@ -152,6 +152,7 @@ export default function RecordGrid({
       limit: rowsPerPage,
       page: gridPage + 1,
       include_total: true,
+      include_binary_sizes: true,
     })
       .then((result) => {
         if (cancelled)

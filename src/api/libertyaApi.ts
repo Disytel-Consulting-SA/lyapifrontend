@@ -81,6 +81,7 @@ export interface TabRecordQuery {
   limit?: number;
   page?: number;
   include_total?: boolean;
+  include_binary_sizes?: boolean;
 }
 
 export interface TabRecordResult {

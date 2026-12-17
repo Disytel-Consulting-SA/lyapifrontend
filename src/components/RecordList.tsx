@@ -493,6 +493,7 @@ export default function RecordList({
 
               include_total:
                 true,
+              include_binary_sizes: true,
             }
           );
 

@@ -176,6 +176,11 @@ export default function RecordDisplayValue({
   const value = String(rawValue);
   const type = field.reference?.type;
 
+  if (type === "binary") {
+    return typeof rawValue === "number" && Number.isSafeInteger(rawValue) && rawValue >= 0
+      ? <>{`(fichero) - [${rawValue} bytes]`}</>
+      : null;
+  }
 
   if (type === "boolean") {
     if (
