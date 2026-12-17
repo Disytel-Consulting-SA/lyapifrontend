@@ -475,7 +475,7 @@ export default function DynamicTab({
   ): boolean {
 
     return tab.isreadonly === true ||
-      field.isreadonly === true;
+      field.isreadonly === true || field.isvirtual === true;
   }
 
 

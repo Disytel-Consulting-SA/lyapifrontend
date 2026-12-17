@@ -93,6 +93,7 @@ export interface WindowSchemaField extends DynamicField {
 
   ad_column_id: number;
   isencrypted: boolean;
+  isvirtual?: boolean;
   iskey: boolean;
   isparent: boolean;
   isselectioncolumn: boolean;
