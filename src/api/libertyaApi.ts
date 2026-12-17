@@ -1427,3 +1427,22 @@ export async function getBinaryFieldInfo(tableId: number, recordId: number, colu
 export async function getBinaryFieldContent(tableId: number, recordId: number, columnId: number): Promise<Blob> {
   return (await attachmentResponse(await authenticatedFetch(`${BASE_URL}/v1.0/binaryfields/${tableId}/${recordId}/${columnId}/content`, {}, false))).blob();
 }
+
+export type BinaryChanges = Record<number, File | null>;
+
+export async function saveRecordWithBinary(tab: WindowSchemaTab, ancestors: AncestorIdentities,
+  identity: RecordIdentity | null, values: Record<string, unknown>, changes: BinaryChanges): Promise<RecordIdentity | null> {
+  const columns: number[] = [], clear: number[] = [];
+  const body = new FormData();
+  for (const [key, file] of Object.entries(changes)) {
+    if (file === null) clear.push(Number(key));
+    else { columns.push(Number(key)); body.append("files", file, file.name); }
+  }
+  body.append("changes", JSON.stringify({ ancestors, identity, values, columns, clear }));
+  const response = await attachmentResponse(await authenticatedFetch(
+    `${BASE_URL}/v1.0/windowbinary/${tab.ad_tab_id}/record`, { method: identity ? "PUT" : "POST", body }, false));
+  if (identity) return identity;
+  const created = getRecordIdentity(tab, await response.json());
+  if (!created) throw new Error("El backend no devolvió la identidad del registro creado");
+  return created;
+}

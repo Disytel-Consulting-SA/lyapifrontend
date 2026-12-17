@@ -39,6 +39,7 @@ import ExitToAppIcon from "@mui/icons-material/ExitToApp";
 import {
   CalloutValidationError,
   createContextualRecord,
+  saveRecordWithBinary,
   deleteContextualRecord,
   evaluateRecordState,
   executeTabFieldCallout,
@@ -217,6 +218,18 @@ export default function DynamicTab({
 
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [binaryChanges, setBinaryChanges] = useState<Record<number, File | null>>({});
+  useEffect(() => {
+    if (!isEditing && !isNewRecord) setBinaryChanges({});
+  }, [isEditing, isNewRecord, tab.ad_tab_id]);
+  function changeBinary(columnId: number, value: File | null | undefined) {
+    setBinaryChanges(previous => {
+      const next = { ...previous };
+      if (value === undefined) delete next[columnId];
+      else next[columnId] = value;
+      return next;
+    });
+  }
 
   /*
    * Durante un alta dejamos temporalmente la navegación normal.
@@ -949,6 +962,7 @@ export default function DynamicTab({
       setCalloutMessage(null);
       setFailedCalloutField(null);
       setIsNavigationDetached(true);
+      setBinaryChanges({});
       setIsNewRecord(true);
       setRecord(newRecord);
 
@@ -981,11 +995,13 @@ export default function DynamicTab({
       ...record,
     });
 
+    setBinaryChanges({});
     setIsEditing(true);
   }
 
 
   function handleCancelEdit() {
+    setBinaryChanges({});
     if (originalRecord) {
       const restoredRecord = {
         ...originalRecord,
@@ -1042,7 +1058,7 @@ export default function DynamicTab({
         record,
         fieldStates,
         true
-      );
+      ).filter(field => field.reference?.type !== "binary" || !(binaryChanges[field.ad_column_id] instanceof File));
 
     if (missingFields.length > 0) {
       setSaveError(
@@ -1067,7 +1083,12 @@ export default function DynamicTab({
           true
         );
 
-      const identity = await createContextualRecord(tab, ancestors, payload);
+      const identity = Object.keys(binaryChanges).length
+        ? await saveRecordWithBinary(tab, ancestors, null, payload, binaryChanges)
+        : await createContextualRecord(tab, ancestors, payload);
+      if (!identity) throw new Error("No se obtuvo la identidad del registro");
+      setBinaryChanges({});
+      setRefreshToken(current => current + 1);
 
       persisted = true;
       // El alta ya fue confirmada: no permitir repetirla si falla la lectura.
@@ -1196,7 +1217,7 @@ export default function DynamicTab({
         );
 
       if (
-        Object.keys(payload).length === 0
+        Object.keys(payload).length === 0 && Object.keys(binaryChanges).length === 0
       ) {
         setSaveMessage(
           "No existen cambios para guardar."
@@ -1206,7 +1227,12 @@ export default function DynamicTab({
         return;
       }
 
-      await updateContextualRecord(tab, ancestors, identity, payload);
+      if (Object.keys(binaryChanges).length)
+        await saveRecordWithBinary(tab, ancestors, identity, payload, binaryChanges);
+      else
+        await updateContextualRecord(tab, ancestors, identity, payload);
+      setBinaryChanges({});
+      setRefreshToken(current => current + 1);
       setIsEditing(false);
 
       const endpoint = tab.crud_endpoints.GET ?? tab.data_endpoint;
@@ -1680,6 +1706,9 @@ export default function DynamicTab({
           recordId={isNewRecord ? undefined : getDocumentRecordId()}
           refreshToken={refreshToken}
           visualState={visualState}
+          editable={editable && !saving && !field.has_callout && !field.isvirtual && !field.isreadonly && tab.tablename.toLowerCase() !== "ad_attachment" && (isNewRecord ? tab.crud_endpoints?.POST === `/v1.0/windowrecords/${tab.ad_tab_id}/records` : tab.crud_endpoints?.PUT === `/v1.0/windowrecords/${tab.ad_tab_id}/records/{recordId}`)}
+          pending={binaryChanges[field.ad_column_id]}
+          onChange={value => changeBinary(field.ad_column_id, value)}
         />
       );
     }
