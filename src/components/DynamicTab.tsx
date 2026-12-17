@@ -82,6 +82,9 @@ import SearchField from "./SearchField";
 import LocationField from "./LocationField";
 import AccountField from "./AccountField";
 import RecordSearchDialog from "./RecordSearchDialog";
+import AttachmentDialog from "./AttachmentDialog";
+import AttachFileIcon from "@mui/icons-material/AttachFile";
+import { getAttachments } from "../api/libertyaApi";
 import RecordGrid from "./RecordGrid";
 import RecordList from "./RecordList";
 
@@ -174,6 +177,15 @@ export default function DynamicTab({
 }: Props) {
 
   const [record, setRecord] = useState<Record<string, unknown>>({});
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [attachmentCount, setAttachmentCount] = useState(0);
+  const attachmentRecordId = getLegacyRecordId(tab, record);
+  useEffect(() => {
+    let cancelled = false;
+    setAttachmentCount(0);
+    if (attachmentRecordId) getAttachments(tab.ad_table_id, attachmentRecordId).then(value => { if (!cancelled) setAttachmentCount(value.entries.length); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [tab.ad_table_id, attachmentRecordId]);
   const recordRef = useRef<Record<string, unknown>>({});
   const dirtyFieldsRef = useRef(new Set<string>());
   const previousCalloutValuesRef = useRef(new Map<string, unknown>());
@@ -2568,6 +2580,12 @@ export default function DynamicTab({
         </ButtonGroup>
 
 
+        <ButtonGroup variant="outlined" size="small">
+          <Tooltip title={attachmentCount ? `Adjuntos (${attachmentCount})` : "Adjuntos"}><span>
+            <Button aria-label="Adjuntos" color={attachmentCount ? "success" : "primary"} disabled={!attachmentRecordId || isNewRecord || isEditing || saving || viewMode !== "form"} onClick={() => setAttachmentOpen(true)}><AttachFileIcon fontSize="small" /></Button>
+          </span></Tooltip>
+        </ButtonGroup>
+
         {/* Búsqueda */}
         <ButtonGroup
           variant="outlined"
@@ -3097,6 +3115,7 @@ export default function DynamicTab({
         </>
       )}
 
+      {attachmentOpen && attachmentRecordId && <AttachmentDialog key={`${tab.ad_table_id}:${attachmentRecordId}`} tableId={tab.ad_table_id} recordId={attachmentRecordId} readonly={tab.isreadonly === true} onClose={() => setAttachmentOpen(false)} onSaved={value => setAttachmentCount(value.entries.length)} />}
       <RecordSearchDialog
         open={searchOpen}
         tab={tab}

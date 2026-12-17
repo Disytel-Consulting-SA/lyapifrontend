@@ -1389,3 +1389,33 @@ export async function deleteContextualRecord(tab: WindowSchemaTab, ancestors: An
     throw new Error("Contrato contextual de eliminación no reconocido");
 }
 
+
+export interface AttachmentEntry { index: number; name: string; remote: boolean }
+export interface AttachmentList {
+  attachment_id: number | null; version: string | null; text: string | null;
+  entries: AttachmentEntry[]; can_write: boolean; local_enabled: boolean; remote_enabled: boolean;
+  local_max_bytes: number; remote_max_bytes: number;
+}
+export interface PendingAttachment { file: File; remote: boolean }
+
+async function attachmentResponse(response: Response): Promise<Response> {
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.message ?? `Error de adjuntos: ${response.status}`);
+  }
+  return response;
+}
+export async function getAttachments(tableId: number, recordId: number): Promise<AttachmentList> {
+  return (await attachmentResponse(await authenticatedFetch(`${BASE_URL}/v1.0/attachments/${tableId}/${recordId}`, {}, false))).json();
+}
+export async function getAttachmentContent(id: number, index: number, version: string): Promise<Blob> {
+  return (await attachmentResponse(await authenticatedFetch(`${BASE_URL}/v1.0/attachments/${id}/entries/${index}?version=${encodeURIComponent(version)}`, {}, false))).blob();
+}
+export async function saveAttachments(tableId: number, recordId: number, original: AttachmentList,
+    text: string, remove: number[], files: PendingAttachment[], deleteAll: boolean): Promise<AttachmentList> {
+  const body = new FormData();
+  body.append("changes", JSON.stringify({ attachment_id: original.attachment_id, version: original.version,
+    text, remove, remote: files.map(item => item.remote), delete_all: deleteAll }));
+  files.forEach(item => body.append("files", item.file, item.file.name));
+  return (await attachmentResponse(await authenticatedFetch(`${BASE_URL}/v1.0/attachments/${tableId}/${recordId}/changes`, { method: "POST", body }, false))).json();
+}
