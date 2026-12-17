@@ -944,6 +944,7 @@ export async function getLookupValues(
 
 /** Metadata semántica del selector de cuentas contables, resuelta en el backend. */
 export interface AccountDialogSchema {
+  can_create?: boolean;
   schema_id: number;
   name: string;
   dimensions: WindowSchemaField[];
@@ -951,6 +952,21 @@ export interface AccountDialogSchema {
   context_values: Record<string, string>;
   search_filter: string;
   current_record?: Record<string, unknown> | null;
+}
+
+export async function resolveAccountCombination(
+  endpoint: string, schemaId: number, dimensions: Record<string, string>, alias?: string
+): Promise<Record<string, unknown>> {
+  const response = await authenticatedFetch(`${BASE_URL}${endpoint}/resolve`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ schema_id: schemaId, dimensions, alias }),
+  }, false);
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new Error(detail?.message ?? `Error resolviendo combinación: ${response.status}`);
+  }
+  return response.json();
 }
 
 export async function getAccountDialogSchema(

@@ -5,8 +5,9 @@ import {
   TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
+import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import {
-  getAccountDialogSchema, searchRecords, type AccountDialogSchema,
+  getAccountDialogSchema, searchRecords, resolveAccountCombination, type AccountDialogSchema,
 } from "../api/libertyaApi";
 import type { WindowSchemaField } from "../types/metadata";
 import LookupField from "./LookupField";
@@ -65,6 +66,9 @@ export default function AccountDialog({
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saveAttempted, setSaveAttempted] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestSequence = useRef(0);
 
@@ -73,6 +77,9 @@ export default function AccountDialog({
     requestSequence.current++;
     setLoading(true);
     setSchema(null);
+    setSaving(false);
+    setSaveAttempted(false);
+    setSaveMessage(null);
     setRows([]);
     setSelected("");
     setCriteria({});
@@ -115,18 +122,21 @@ export default function AccountDialog({
   }), [schema, contextValues, criteria]);
 
   function changeCriterion(field: WindowSchemaField, value: string) {
+    setSaveMessage(null);
     setCriteria((current) => ({ ...current, [field.columnname]: value }));
     setSelected("");
   }
 
   function selectRow(row: AccountRecord) {
-    if (!schema || loading) return;
+    if (!schema || loading || saving) return;
     setSelected(recordId(row));
     if (Number(row.c_acctschema_id) === schema.schema_id)
       setCriteria(criteriaFromRecord(schema, row));
   }
 
   function clear() {
+    setSaveAttempted(false);
+    setSaveMessage(null);
     setCriteria({});
     setRows([]);
     setSelected("");
@@ -167,15 +177,60 @@ export default function AccountDialog({
     }
   }
 
+  function missing(field: WindowSchemaField) {
+    const value = criteria[field.columnname]?.trim();
+    return !!field.ismandatory && (!value || (value === "0" && field.columnname.toLowerCase() !== "ad_org_id"));
+  }
+
+  async function saveCombination() {
+    if (!schema?.can_create || loading || saving) return;
+    setSaveAttempted(true);
+    setSaveMessage(null);
+    setError(null);
+    const missingFields = schema.dimensions.filter(missing);
+    if (missingFields.length) {
+      setError("Complete los campos obligatorios: " + missingFields.map(field => field.name).join(", "));
+      return;
+    }
+    const dimensions = Object.fromEntries(schema.dimensions
+      .map(field => [field.columnname, criteria[field.columnname]?.trim() ?? ""])
+      .filter(([, value]) => value !== ""));
+    const alias = schema.text_fields.find(field => field.columnname.toLowerCase() === "alias");
+    // El alias es compartido: avisar antes de modificarlo o quitarlo.
+    if (alias && !window.confirm("Se creará o reutilizará la combinación. Si ya existe, su alias podrá actualizarse o eliminarse. ¿Continuar?")) return;
+    const sequence = ++requestSequence.current;
+    setSaving(true);
+    setSelected("");
+    try {
+      const result = await resolveAccountCombination(endpoint, schema.schema_id, dimensions,
+        alias ? criteria[alias.columnname] ?? "" : undefined);
+      if (sequence !== requestSequence.current) return;
+      const id = recordId(result);
+      if (!id || Number(id) <= 0) throw new Error("No se recibió una combinación válida");
+      setRows([result]);
+      setCriteria(criteriaFromRecord(schema, result));
+      setSelected(id);
+      setTotal(1);
+      setPage(1);
+      setActiveFilter(null);
+      setSaveAttempted(false);
+      setSaveMessage("Combinación guardada. Aceptar para asignarla al registro.");
+    } catch (cause) {
+      if (sequence === requestSequence.current) setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      if (sequence === requestSequence.current) setSaving(false);
+    }
+  }
+
   function renderDimension(field: WindowSchemaField) {
     // La obligatoriedad del esquema se usará para el alta; en una consulta todos los filtros son opcionales.
-    const editorField = { ...field, ismandatory: false };
+    const editorField = { ...field, ismandatory: schema?.can_create ? field.ismandatory : false };
     const props = {
       field: editorField,
       rawValue: criteria[field.columnname] ?? "",
-      editable: !loading,
+      editable: !loading && !saving,
       visualState: "edit" as const,
-      requiredEmpty: false,
+      requiredEmpty: saveAttempted && missing(field),
       contextValues: lookupContext,
       onChange: (value: string) => changeCriterion(field, value),
     };
@@ -197,7 +252,7 @@ export default function AccountDialog({
   const aliasField = schema?.text_fields.find((field) => field.columnname.toLowerCase() === "alias");
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="lg">
+    <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="lg">
       <DialogTitle>{title}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
@@ -213,7 +268,7 @@ export default function AccountDialog({
                     label={field.name}
                     value={criteria[field.columnname] ?? ""}
                     onChange={(event) => changeCriterion(field, event.target.value)}
-                    disabled={loading}
+                    disabled={loading || saving}
                     fullWidth
                     margin="dense"
                     slotProps={{ inputLabel: { shrink: true } }}
@@ -226,14 +281,20 @@ export default function AccountDialog({
                 ))}
               </Box>
               <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                <Button disabled={loading} onClick={clear}>Limpiar</Button>
-                <Button variant="contained" disabled={loading} onClick={find} startIcon={<SearchIcon />}>
+                <Button disabled={loading || saving} onClick={clear}>Limpiar</Button>
+                <Button variant="contained" disabled={loading || saving} onClick={find} startIcon={<SearchIcon />}>
                   Buscar
                 </Button>
+                {schema.can_create && (
+                  <Button variant="outlined" disabled={loading || saving} onClick={() => void saveCombination()} startIcon={<SaveOutlinedIcon />}>
+                    {saving ? "Guardando..." : "Crear / actualizar alias"}
+                  </Button>
+                )}
               </Stack>
             </>
           )}
           {error && <Alert severity="error">{error}</Alert>}
+          {saveMessage && <Alert severity="success">{saveMessage}</Alert>}
           {loading && <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}><CircularProgress size={28} /></Box>}
           {schema && (
             <>
@@ -257,10 +318,10 @@ export default function AccountDialog({
                         sx={{ cursor: loading ? "default" : "pointer" }}
                         onClick={() => selectRow(row)}
                         onDoubleClick={() => {
-                          if (!loading && recordId(row)) onAccept(recordId(row));
+                          if (!loading && !saving && recordId(row)) onAccept(recordId(row));
                         }}
                         onKeyDown={(event) => {
-                          if (!loading && event.key === "Enter") selectRow(row);
+                          if (!loading && !saving && event.key === "Enter") selectRow(row);
                         }}
                       >
                         {aliasField && <TableCell>{String(row.alias ?? "")}</TableCell>}
@@ -283,8 +344,8 @@ export default function AccountDialog({
                   <Typography variant="body2" color="text.secondary">
                     {total ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} de ${total}` : "0 resultados"}
                   </Typography>
-                  <Button disabled={loading || page <= 1} onClick={() => void search(activeFilter, page - 1)}>Anterior</Button>
-                  <Button disabled={loading || page * PAGE_SIZE >= total} onClick={() => void search(activeFilter, page + 1)}>Siguiente</Button>
+                  <Button disabled={loading || saving || page <= 1} onClick={() => void search(activeFilter, page - 1)}>Anterior</Button>
+                  <Button disabled={loading || saving || page * PAGE_SIZE >= total} onClick={() => void search(activeFilter, page + 1)}>Siguiente</Button>
                 </Stack>
               )}
             </>
@@ -292,8 +353,8 @@ export default function AccountDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button variant="contained" disabled={loading || !selected} onClick={() => onAccept(selected)}>Aceptar</Button>
+        <Button disabled={saving} onClick={onClose}>Cancelar</Button>
+        <Button variant="contained" disabled={loading || saving || !selected} onClick={() => onAccept(selected)}>Aceptar</Button>
       </DialogActions>
     </Dialog>
   );
