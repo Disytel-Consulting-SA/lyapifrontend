@@ -225,7 +225,7 @@ export default function AccountDialog({
                   </Box>
                 ))}
               </Box>
-              <Stack direction="row" gap={1} flexWrap="wrap" justifyContent="flex-end">
+              <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <Button disabled={loading} onClick={clear}>Limpiar</Button>
                 <Button variant="contained" disabled={loading} onClick={find} startIcon={<SearchIcon />}>
                   Buscar
@@ -279,7 +279,7 @@ export default function AccountDialog({
                 </Table>
               </TableContainer>
               {activeFilter && (
-                <Stack direction="row" spacing={1} alignItems="center" justifyContent="flex-end">
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "flex-end" }}>
                   <Typography variant="body2" color="text.secondary">
                     {total ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} de ${total}` : "0 resultados"}
                   </Typography>
