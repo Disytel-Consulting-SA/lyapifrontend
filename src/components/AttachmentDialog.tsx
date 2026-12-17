@@ -108,7 +108,7 @@ export default function AttachmentDialog({ tableId, recordId, readonly, onClose,
           <Box sx={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", bgcolor: "action.hover", minHeight: 350 }}>
             {!name ? <Typography color="text.secondary">Seleccione un archivo</Typography> : !url ? <Typography>Recuperando contenido...</Typography> : ["jpg","jpeg","png","gif","webp"].includes(ext) ?
               <Box component="img" src={url} alt={name} sx={{ maxWidth: "100%", maxHeight: 500, objectFit: "contain" }} /> : ["pdf","txt"].includes(ext) ?
-              <iframe title={name} src={url} sandbox="" style={{ width: "100%", height: 480, border: 0 }} /> :
+              <iframe title={name} src={url} sandbox={ext === "pdf" ? undefined : ""} style={{ width: "100%", height: 480, border: 0 }} /> :
               <Typography>{name} · {blob?.size ?? 0} bytes</Typography>}
           </Box>
         </Box>
