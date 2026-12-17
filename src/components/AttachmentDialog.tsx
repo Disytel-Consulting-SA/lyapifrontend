@@ -1,7 +1,21 @@
 import { useEffect, useState } from "react";
-import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItemButton, ListItemText, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, ButtonGroup, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItemButton, ListItemText, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
+import DownloadIcon from "@mui/icons-material/Download";
+import DeleteIcon from "@mui/icons-material/Delete";
+import DeleteForeverIcon from "@mui/icons-material/DeleteForever";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import CloseIcon from "@mui/icons-material/Close";
+import CheckIcon from "@mui/icons-material/Check";
 import { getAttachments, getAttachmentContent, saveAttachments } from "../api/libertyaApi";
 import type { AttachmentList, PendingAttachment } from "../api/libertyaApi";
+
+const toolbarSx = {
+  "& .MuiButton-root": { minWidth: 36, width: 36, height: 34, padding: 0.5 },
+  "& .MuiButton-root.Mui-disabled": { opacity: 0.45 },
+  "& > span": { display: "inline-flex" },
+};
 
 interface Props { tableId: number; recordId: number; readonly: boolean; onClose: () => void; onSaved: (value: AttachmentList) => void }
 
@@ -93,12 +107,36 @@ export default function AttachmentDialog({ tableId, recordId, readonly, onClose,
     <DialogContent dividers>
       {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
       {loading ? <CircularProgress /> : original && <>
-        <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, mb: 2 }}>
-          {writable && original.local_enabled && <Button component="label" variant="outlined" disabled={busy}>Cargar local<input hidden type="file" multiple onChange={e => { add(e.target.files, false); e.target.value = ""; }} /></Button>}
-          {writable && original.remote_enabled && <Button component="label" variant="outlined" disabled={busy}>Cargar remoto<input hidden type="file" multiple onChange={e => { add(e.target.files, true); e.target.value = ""; }} /></Button>}
-          <Button disabled={!url || busy} onClick={download}>Descargar</Button>
-          <Button color="error" disabled={!writable || !name || busy} onClick={removeSelected}>Quitar archivo</Button>
-          <Button disabled={busy} onClick={() => { if (!dirty || window.confirm("¿Descartar los cambios pendientes?")) { setError(""); setReload(v => v + 1); } }}>Refrescar</Button>
+        <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.75, mb: 2 }}>
+          <ButtonGroup variant="outlined" size="small" sx={toolbarSx}>
+            {writable && original.local_enabled && (
+              <Tooltip title="Cargar archivo local"><span>
+                <Button component="label" aria-label="Cargar archivo local" disabled={busy}>
+                  <UploadFileIcon fontSize="small" />
+                  <input hidden type="file" multiple disabled={busy} onChange={e => { add(e.target.files, false); e.target.value = ""; }} />
+                </Button>
+              </span></Tooltip>
+            )}
+            {writable && original.remote_enabled && (
+              <Tooltip title="Cargar archivo en repositorio externo"><span>
+                <Button component="label" aria-label="Cargar archivo en repositorio externo" disabled={busy}>
+                  <CloudUploadIcon fontSize="small" />
+                  <input hidden type="file" multiple disabled={busy} onChange={e => { add(e.target.files, true); e.target.value = ""; }} />
+                </Button>
+              </span></Tooltip>
+            )}
+            <Tooltip title="Descargar archivo seleccionado"><span>
+              <Button aria-label="Descargar archivo seleccionado" disabled={!url || busy} onClick={download}><DownloadIcon fontSize="small" /></Button>
+            </span></Tooltip>
+            <Tooltip title="Eliminar archivo seleccionado"><span>
+              <Button aria-label="Eliminar archivo seleccionado" color="error" disabled={!writable || !name || busy} onClick={removeSelected}><DeleteIcon fontSize="small" /></Button>
+            </span></Tooltip>
+          </ButtonGroup>
+          <ButtonGroup variant="outlined" size="small" sx={toolbarSx}>
+            <Tooltip title="Refrescar adjuntos"><span>
+              <Button aria-label="Refrescar adjuntos" disabled={busy} onClick={() => { if (!dirty || window.confirm("¿Descartar los cambios pendientes?")) { setError(""); setReload(v => v + 1); } }}><RefreshIcon fontSize="small" /></Button>
+            </span></Tooltip>
+          </ButtonGroup>
         </Stack>
         <Box sx={{ display: "flex", flexDirection: { xs: "column", md: "row" }, gap: 2, minHeight: 350 }}>
           <List dense sx={{ width: { xs: "100%", md: "30%" }, maxHeight: 450, overflow: "auto", border: "1px solid", borderColor: "divider" }}>
@@ -115,11 +153,17 @@ export default function AttachmentDialog({ tableId, recordId, readonly, onClose,
         <TextField fullWidth multiline minRows={2} margin="normal" label="Observaciones" value={text} disabled={!writable || busy} onChange={e => setText(e.target.value)} />
       </>}
     </DialogContent>
-    <DialogActions>
-      <Button color="error" disabled={!writable || !original?.attachment_id || busy} onClick={() => { if (window.confirm("¿Eliminar completamente el adjunto y todos sus archivos?")) void save(true); }}>Eliminar todos</Button>
+    <DialogActions sx={toolbarSx}>
+      <Tooltip title="Eliminar el adjunto completo y todos sus archivos"><span>
+        <Button size="small" variant="outlined" color="error" aria-label="Eliminar el adjunto completo y todos sus archivos" disabled={!writable || !original?.attachment_id || busy} onClick={() => { if (window.confirm("¿Eliminar completamente el adjunto y todos sus archivos?")) void save(true); }}><DeleteForeverIcon fontSize="small" /></Button>
+      </span></Tooltip>
       <Box sx={{ flex: 1 }} />
-      <Button disabled={busy} onClick={onClose}>Cancelar</Button>
-      <Button variant="contained" disabled={busy || loading || !writable || !dirty} onClick={() => void save()}>Aceptar</Button>
+      <Tooltip title="Cancelar"><span>
+        <Button size="small" variant="outlined" aria-label="Cancelar" disabled={busy} onClick={onClose}><CloseIcon fontSize="small" /></Button>
+      </span></Tooltip>
+      <Tooltip title="Aceptar y guardar cambios"><span>
+        <Button size="small" variant="contained" aria-label="Aceptar y guardar cambios" disabled={busy || loading || !writable || !dirty} onClick={() => void save()}><CheckIcon fontSize="small" /></Button>
+      </span></Tooltip>
     </DialogActions>
   </Dialog>;
 }
