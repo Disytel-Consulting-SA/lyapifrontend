@@ -39,10 +39,12 @@ export default function BinaryField({ field, tableId, recordId, refreshToken, vi
     if ((recordId === undefined && !(pending instanceof File)) || busy || pending === null) return;
     setBusy(true); setError("");
     try {
-      const blob = pending instanceof File ? pending : await getBinaryFieldContent(tableId, recordId!, field.ad_column_id);
+      const { blob, filename } = pending instanceof File
+        ? { blob: pending, filename: pending.name }
+        : await getBinaryFieldContent(tableId, recordId!, field.ad_column_id);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url; a.download = pending instanceof File ? pending.name : "archivo-" + recordId + "-" + field.ad_column_id;
+      a.href = url; a.download = filename;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) { setError(String(e)); } finally { setBusy(false); }

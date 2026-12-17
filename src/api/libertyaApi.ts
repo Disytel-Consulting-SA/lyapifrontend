@@ -1424,8 +1424,17 @@ export interface BinaryFieldInfo { present: boolean; size: number | null }
 export async function getBinaryFieldInfo(tableId: number, recordId: number, columnId: number): Promise<BinaryFieldInfo> {
   return (await attachmentResponse(await authenticatedFetch(`${BASE_URL}/v1.0/binaryfields/${tableId}/${recordId}/${columnId}`, {}, false))).json();
 }
-export async function getBinaryFieldContent(tableId: number, recordId: number, columnId: number): Promise<Blob> {
-  return (await attachmentResponse(await authenticatedFetch(`${BASE_URL}/v1.0/binaryfields/${tableId}/${recordId}/${columnId}/content`, {}, false))).blob();
+export async function getBinaryFieldContent(tableId: number, recordId: number, columnId: number): Promise<{ blob: Blob; filename: string }> {
+  const response = await attachmentResponse(await authenticatedFetch(
+    `${BASE_URL}/v1.0/binaryfields/${tableId}/${recordId}/${columnId}/content`, {}, false));
+  // El backend es la fuente de verdad del nombre sugerido (RFC 5987).
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  let filename = /(?:^|;)\s*filename="([^"]+)"/i.exec(disposition)?.[1] ?? `archivo-${recordId}-${columnId}.bin`;
+  const encoded = /(?:^|;)\s*filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  if (encoded) {
+    try { filename = decodeURIComponent(encoded.trim()); } catch { /* conservar fallback */ }
+  }
+  return { blob: await response.blob(), filename };
 }
 
 export type BinaryChanges = Record<number, File | null>;
