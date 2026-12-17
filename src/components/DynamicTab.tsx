@@ -81,6 +81,7 @@ import type {
 import SearchField from "./SearchField";
 import LocationField from "./LocationField";
 import AccountField from "./AccountField";
+import BinaryField from "./BinaryField";
 import RecordSearchDialog from "./RecordSearchDialog";
 import AttachmentDialog from "./AttachmentDialog";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
@@ -1667,6 +1668,19 @@ export default function DynamicTab({
           />
 
         </Box>
+      );
+    }
+
+    if (field.reference?.type === "binary") {
+      return (
+        <BinaryField
+          key={`${field.ad_field_id}:${isNewRecord ? "new" : getDocumentRecordId()}`}
+          field={field}
+          tableId={tab.ad_table_id}
+          recordId={isNewRecord ? undefined : getDocumentRecordId()}
+          refreshToken={refreshToken}
+          visualState={visualState}
+        />
       );
     }
 

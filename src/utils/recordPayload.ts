@@ -84,7 +84,7 @@ export function buildCreatePayload(
 
 
   tab.fields.forEach((field) => {
-    if (field.isvirtual === true) return;
+    if (field.isvirtual === true || field.reference?.type === "binary") return;
 
     const columnName =
       field.columnname.toLowerCase();
@@ -259,7 +259,7 @@ export function buildUpdatePayload(
   );
 
   tab.fields.forEach((field) => {
-    if (field.isvirtual === true) return;
+    if (field.isvirtual === true || field.reference?.type === "binary") return;
     const columnName = field.columnname.toLowerCase();
 
     if (field.iskey || pkColumns.has(columnName) || (contextual && isContextualParentColumn(tab, field)))
@@ -324,7 +324,7 @@ export function validateUpdateRecord(
 ): WindowSchemaField[] {
 
   return tab.fields.filter((field) => {
-    if (field.isvirtual === true) return false;
+    if (field.isvirtual === true || field.reference?.type === "binary") return false;
     if (isIdentityColumn(tab, field) || (contextual && isContextualParentColumn(tab, field)) || !field.ismandatory)
       return false;
 

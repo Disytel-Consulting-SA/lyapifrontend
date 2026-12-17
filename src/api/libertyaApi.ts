@@ -1419,3 +1419,11 @@ export async function saveAttachments(tableId: number, recordId: number, origina
   files.forEach(item => body.append("files", item.file, item.file.name));
   return (await attachmentResponse(await authenticatedFetch(`${BASE_URL}/v1.0/attachments/${tableId}/${recordId}/changes`, { method: "POST", body }, false))).json();
 }
+
+export interface BinaryFieldInfo { present: boolean; size: number | null }
+export async function getBinaryFieldInfo(tableId: number, recordId: number, columnId: number): Promise<BinaryFieldInfo> {
+  return (await attachmentResponse(await authenticatedFetch(`${BASE_URL}/v1.0/binaryfields/${tableId}/${recordId}/${columnId}`, {}, false))).json();
+}
+export async function getBinaryFieldContent(tableId: number, recordId: number, columnId: number): Promise<Blob> {
+  return (await attachmentResponse(await authenticatedFetch(`${BASE_URL}/v1.0/binaryfields/${tableId}/${recordId}/${columnId}/content`, {}, false))).blob();
+}
