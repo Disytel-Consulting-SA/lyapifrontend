@@ -93,7 +93,7 @@ export default function AttachmentDialog({ tableId, recordId, readonly, onClose,
     <DialogContent dividers>
       {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
       {loading ? <CircularProgress /> : original && <>
-        <Stack direction="row" flexWrap="wrap" gap={1} mb={2}>
+        <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, mb: 2 }}>
           {writable && original.local_enabled && <Button component="label" variant="outlined" disabled={busy}>Cargar local<input hidden type="file" multiple onChange={e => { add(e.target.files, false); e.target.value = ""; }} /></Button>}
           {writable && original.remote_enabled && <Button component="label" variant="outlined" disabled={busy}>Cargar remoto<input hidden type="file" multiple onChange={e => { add(e.target.files, true); e.target.value = ""; }} /></Button>}
           <Button disabled={!url || busy} onClick={download}>Descargar</Button>
