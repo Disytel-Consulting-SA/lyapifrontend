@@ -1659,7 +1659,18 @@ export default function DynamicTab({
     }
 
     if (field.reference?.type === "account") {
-      return <AccountField key={field.ad_field_id} field={field} rawValue={rawValue} visualState={visualState} />;
+      return (
+        <AccountField
+          key={field.ad_field_id}
+          field={field}
+          rawValue={rawValue}
+          editable={editable}
+          visualState={visualState}
+          requiredEmpty={isRequiredFieldEmpty(field) || (field.ismandatory && String(rawValue) === "0")}
+          contextValues={lookupContextValues}
+          onChange={(value) => setFieldValue(field, value, true)}
+        />
+      );
     }
 
     if (
@@ -3100,4 +3111,5 @@ export default function DynamicTab({
     </Box>
   );
 }
+
 

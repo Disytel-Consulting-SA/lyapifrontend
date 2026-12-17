@@ -5,6 +5,7 @@ import type {
   WindowOption,
   WindowSchema,
   WindowSchemaTab,
+  WindowSchemaField,
 } from "../types/metadata";
 import type { ProcessExecuteRequest, ProcessExecuteResponse, ProcessSchema, ProcessState, ProcessStateRequest } from "../types/process";
 
@@ -941,6 +942,44 @@ export async function getLookupValues(
   return response.json();
 }
 
+/** Metadata semántica del selector de cuentas contables, resuelta en el backend. */
+export interface AccountDialogSchema {
+  schema_id: number;
+  name: string;
+  dimensions: WindowSchemaField[];
+  text_fields: WindowSchemaField[];
+  context_values: Record<string, string>;
+  search_filter: string;
+  current_record?: Record<string, unknown> | null;
+}
+
+export async function getAccountDialogSchema(
+  endpoint: string,
+  combinationId: string,
+  contextValues: Record<string, string>
+): Promise<AccountDialogSchema> {
+  const params = new URLSearchParams();
+  const schemaId = Object.entries(contextValues)
+    .find(([key]) => key.toLowerCase() === "c_acctschema_id")?.[1];
+  if (schemaId && Number(schemaId) > 0) params.set("schemaId", schemaId);
+  if (combinationId && Number(combinationId) > 0) params.set("combinationId", combinationId);
+
+  const response = await authenticatedFetch(
+    `${BASE_URL}${endpoint}/schema?${params.toString()}`,
+    {},
+    false
+  );
+  if (!response.ok) {
+    let message = `Error recuperando el selector contable: ${response.status}`;
+    try {
+      const detail = await response.json();
+      if (typeof detail?.message === "string") message = detail.message;
+    } catch { /* Se conserva el mensaje HTTP. */ }
+    throw new Error(message);
+  }
+  return response.json();
+}
+
 /**
  * Crea un nuevo registro utilizando el endpoint de creación resuelto por la pestaña dinámica.
  *
@@ -1333,3 +1372,4 @@ export async function deleteContextualRecord(tab: WindowSchemaTab, ancestors: An
   else
     throw new Error("Contrato contextual de eliminación no reconocido");
 }
+
