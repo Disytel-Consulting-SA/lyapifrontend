@@ -39,7 +39,7 @@ export default function ButtonField({
   if (buttonType === "process" && field.reference?.process_id !== undefined) {
     return (
       <Box sx={compact ? { display: "inline-flex" } : { marginTop: 2, marginBottom: 1 }}>
-        <ProcessButton processId={field.reference.process_id} label={field.name} tableName={tableName} recordId={recordId} disabled={disabled} />
+        <ProcessButton processId={field.reference.process_id} label={field.name} tableName={tableName} recordId={recordId} disabled={disabled} onProcessed={onProcessed} />
       </Box>
     );
   }

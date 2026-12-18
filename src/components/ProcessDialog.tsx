@@ -12,9 +12,10 @@ interface Props {
   tableName?: string;
   recordId?: string | number;
   onClose: () => void;
+  onProcessed?: () => void;
 }
 
-export default function ProcessDialog({ open, processId, tableName, recordId, onClose, mode = "process" }: Props) {
+export default function ProcessDialog({ open, processId, tableName, recordId, onClose, onProcessed, mode = "process" }: Props) {
   const [schema, setSchema] = useState<ProcessSchema | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [valuesTo, setValuesTo] = useState<Record<string, string>>({});
@@ -138,6 +139,13 @@ export default function ProcessDialog({ open, processId, tableName, recordId, on
     }
   }
 
+  function closeDialog() {
+    if (evaluating || executing) return;
+    onClose();
+    // Refrescar el CRUD después de que el usuario haya leído el resultado.
+    if (mode === "process" && result?.success) onProcessed?.();
+  }
+
   function changeRangeEnd(parameter: ProcessSchemaParameter, value: string) {
     setValuesTo((current) => {
       const next = { ...current };
@@ -223,7 +231,7 @@ export default function ProcessDialog({ open, processId, tableName, recordId, on
   }
 
   return (
-    <Dialog open={open} onClose={evaluating || executing ? undefined : onClose} fullWidth maxWidth={mode === "report" ? "lg" : "sm"}>
+    <Dialog open={open} onClose={evaluating || executing ? undefined : closeDialog} fullWidth maxWidth={mode === "report" ? "lg" : "sm"}>
       <DialogTitle>{schema?.name ?? (mode === "report" ? "Informe" : "Proceso")}</DialogTitle>
       <DialogContent>
         {loading && <Box sx={{ display: "flex", justifyContent: "center", padding: 3 }}><CircularProgress size={28} /></Box>}
@@ -251,7 +259,7 @@ export default function ProcessDialog({ open, processId, tableName, recordId, on
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={evaluating || executing}>{result?.success || pdfUrl ? "Cerrar" : "Cancelar"}</Button>
+        <Button onClick={closeDialog} disabled={evaluating || executing}>{result?.success || pdfUrl ? "Cerrar" : "Cancelar"}</Button>
         {pdfUrl && <Button href={pdfUrl} download={pdfFilename}>Descargar PDF</Button>}
         {!result?.success && <Button variant="contained" disabled={loading || evaluating || executing || !schema} onClick={() => void runProcess()}>{executing ? (mode === "report" ? "Generando..." : "Ejecutando...") : (mode === "report" ? "Generar informe" : "Ejecutar")}</Button>}
       </DialogActions>

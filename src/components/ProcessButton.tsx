@@ -8,9 +8,10 @@ interface Props {
   tableName: string;
   recordId?: string | number;
   disabled?: boolean;
+  onProcessed?: () => void;
 }
 
-export default function ProcessButton({ processId, label, tableName, recordId, disabled = false }: Props) {
+export default function ProcessButton({ processId, label, tableName, recordId, disabled = false, onProcessed }: Props) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -25,6 +26,7 @@ export default function ProcessButton({ processId, label, tableName, recordId, d
         tableName={tableName}
         recordId={recordId}
         onClose={() => setOpen(false)}
+        onProcessed={onProcessed}
       />
     </>
   );
