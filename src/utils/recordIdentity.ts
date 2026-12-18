@@ -106,3 +106,19 @@ export function getLegacyRecordId(tab: WindowSchemaTab, record: Record<string, u
   const id = Number(raw);
   return id > 0 && id <= 2147483647 ? id : undefined;
 }
+
+
+/** Contexto de campos del padre utilizado por las consultas de pestañas detalle. */
+export function buildParentContextValues(
+  parentTab?: WindowSchemaTab,
+  parentRecord?: Record<string, unknown> | null
+): Record<string, string> | undefined {
+  if (!parentTab || !parentRecord) return undefined;
+  const values: Record<string, string> = {};
+  for (const field of parentTab.fields) {
+    const value = parentRecord[field.columnname.toLowerCase()];
+    if (value === undefined || value === null) continue;
+    values[field.columnname] = typeof value === "boolean" ? (value ? "Y" : "N") : String(value);
+  }
+  return Object.keys(values).length > 0 ? values : undefined;
+}

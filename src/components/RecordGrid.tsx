@@ -1,5 +1,6 @@
 import { getRecordIdentity, identityKey } from "../utils/recordIdentity";
 import { useEffect, useMemo, useState } from "react";
+import type { MouseEvent } from "react";
 
 import {
   Alert,
@@ -21,6 +22,7 @@ import {
 
 import type {
   WindowSchemaTab,
+  WindowSchemaField,
 } from "../types/metadata";
 
 import RecordDisplayValue from "./RecordDisplayValue";
@@ -31,6 +33,8 @@ interface Props {
   filter?: string;
   parentValues?: Record<string, string>;
   currentRecordPage: number;
+
+  onZoomContextMenu?: (event: MouseEvent<HTMLElement>, field: WindowSchemaField, value: unknown) => void;
 
   onSelectRecord: (
     record: Record<string, unknown>,
@@ -45,6 +49,7 @@ export default function RecordGrid({
   parentValues,
   currentRecordPage,
   onSelectRecord,
+  onZoomContextMenu,
 }: Props) {
 
   const [records, setRecords] =
@@ -409,6 +414,7 @@ export default function RecordGrid({
                           key={
                             field.ad_field_id
                           }
+                          onContextMenu={event => onZoomContextMenu?.(event, field, record[field.columnname.toLowerCase()])}
                           sx={{
                             whiteSpace:
                               "nowrap",

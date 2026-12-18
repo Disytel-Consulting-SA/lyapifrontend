@@ -33,6 +33,7 @@ import {
 
 import type {
   WindowSchemaTab,
+  WindowSchemaField,
 } from "../types/metadata";
 
 import RecordDisplayValue from "./RecordDisplayValue";
@@ -68,6 +69,8 @@ interface Props {
   onStateChange: (
     state: ListViewState
   ) => void;
+
+  onZoomContextMenu?: (event: MouseEvent<HTMLElement>, field: WindowSchemaField, value: unknown) => void;
 
   onSelectRecord: (
     record: Record<string, unknown>,
@@ -112,6 +115,7 @@ export default function RecordList({
   state,
   onStateChange,
   onSelectRecord,
+  onZoomContextMenu,
   canEdit,
   canDelete,
   onEditRecord,
@@ -1081,6 +1085,7 @@ export default function RecordList({
                   return (
                     <Box
                       key={field.ad_field_id}
+                      onContextMenu={event => onZoomContextMenu?.(event, field, value)}
                       sx={{
                         minWidth: 0,
 

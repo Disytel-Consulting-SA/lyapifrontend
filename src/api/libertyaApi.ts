@@ -443,6 +443,36 @@ export async function getWindowSchema(
 }
 
 
+/** Una dirección de Zoom identifica inequívocamente ventana, pestaña y registro. */
+export interface ZoomAddress {
+  windowId: number;
+  tabId: number;
+  recordId: number;
+}
+
+export interface ZoomTarget extends ZoomAddress {
+  ancestors: AncestorIdentities;
+}
+
+export async function resolveZoom(address: ZoomAddress, columnId?: number): Promise<ZoomTarget> {
+  if (![address.windowId, address.tabId, address.recordId, ...(columnId === undefined ? [] : [columnId])]
+    .every(id => Number.isInteger(id) && id > 0 && id <= 2147483647))
+    throw new Error("Identificadores de Zoom inválidos");
+  const params = new URLSearchParams({
+    tabId: String(address.tabId),
+    recordId: String(address.recordId),
+  });
+  if (columnId !== undefined) params.set("columnId", String(columnId));
+  const response = await authenticatedFetch(
+    `${BASE_URL}/v1.0/windows/${address.windowId}/zoom?${params}`, {}, false
+  );
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new Error(detail?.message ?? `No se pudo realizar Zoom (${response.status})`);
+  }
+  return response.json();
+}
+
 /**
  * Construye el estado inicial efectivo de un nuevo registro
  * para una pestaña dinámica.
@@ -1456,3 +1486,4 @@ export async function saveRecordWithBinary(tab: WindowSchemaTab, ancestors: Ance
   if (!created) throw new Error("El backend no devolvió la identidad del registro creado");
   return created;
 }
+

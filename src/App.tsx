@@ -1,5 +1,7 @@
 import { getAncestorIdentities, getRecordIdentity, identityKey, sameIdentity, isDescendantTab } from "./utils/recordIdentity";
 import { useEffect, useState } from "react";
+import { clearZoomAddress, loadZoomContext, readZoomAddress } from "./utils/zoom";
+import type { ZoomTarget } from "./api/libertyaApi";
 
 import {
   Alert,
@@ -76,6 +78,8 @@ function App() {
 
   const [menuOption, setMenuOption] = useState<MenuOption | null>(null);
   const [windowId, setWindowId] = useState<number | "">("");
+  const [zoomAddress, setZoomAddress] = useState(readZoomAddress);
+  const [zoomTarget, setZoomTarget] = useState<ZoomTarget | null>(null);
   const [menuProcessId, setMenuProcessId] = useState<number | null>(null);
   const [menuProcessMode, setMenuProcessMode] = useState<"process" | "report">("process");
 
@@ -170,6 +174,26 @@ function App() {
       return;
     }
 
+    if (zoomAddress) {
+      let cancelled = false;
+      setWindowSchema(null);
+      setZoomTarget(null);
+      setWindowLoadError(null);
+      setCurrentRecords({});
+      setCurrentPages({});
+      loadZoomContext(zoomAddress).then(({ target, schema, activeIndex, currentRecords }) => {
+        if (cancelled) return;
+        setZoomTarget(target);
+        setActiveTab(activeIndex);
+        setCurrentRecords(currentRecords);
+        setWindowSchema(schema);
+      }).catch(error => {
+        if (cancelled) return;
+        setWindowLoadError(error instanceof Error ? error.message : "No se pudo abrir el destino de Zoom");
+      });
+      return () => { cancelled = true; };
+    }
+
     if (windowId === "") {
       setWindowSchema(null);
       setActiveTab(0);
@@ -208,6 +232,7 @@ function App() {
     authenticated,
     roleId,
     windowId,
+    zoomAddress,
   ]);
 
     /*
@@ -333,7 +358,14 @@ function App() {
   }
 
 
+  function leaveZoom() {
+    if (zoomAddress) clearZoomAddress();
+    setZoomAddress(null);
+    setZoomTarget(null);
+  }
+
   function handleCloseWindow() {
+    leaveZoom();
     /*
      * Cerrar una ventana elimina todo el estado asociado a ella.
      * DynamicTab se desmonta y ejecuta los cleanup de sus efectos.
@@ -523,6 +555,7 @@ function App() {
                       return;
                     }
 
+                    leaveZoom();
                     setWindowLoadError(null);
                     setMenuOption(option);
                     setWindowSchema(null);
@@ -576,6 +609,8 @@ function App() {
                       <ListItemButton
                         key={tab.ad_tab_id}
                         selected={active}
+                        disabled={!!zoomTarget && tab.ad_tab_id !== zoomTarget.tabId
+                          && !isDescendantTab(tab, zoomTarget.tabId, windowSchema.tabs)}
                         onClick={() =>
                           setActiveTab(index)
                         }
@@ -697,9 +732,11 @@ function App() {
         </Tooltip>
 
 
-        {windowSchema && selectedTab ? (
+        {windowSchema && selectedTab && (!zoomAddress || zoomTarget) ? (
           <DynamicTab
-            key={JSON.stringify([roleId, windowId, selectedTab.ad_tab_id, ancestorScope])}
+            key={JSON.stringify([roleId, windowSchema.ad_window_id, selectedTab.ad_tab_id, ancestorScope, zoomTarget?.recordId])}
+            windowId={windowSchema.ad_window_id}
+            lockedRecordId={zoomTarget?.tabId === selectedTab.ad_tab_id ? zoomTarget.recordId : undefined}
             tab={selectedTab}
             parentTab={parentTab}
             parentRecord={parentRecord}
@@ -719,10 +756,10 @@ function App() {
               justifyContent: "center",
             }}
           >
-            {menuOption?.type === "window" && windowId !== "" ? (
+            {(zoomAddress && roleId !== "" || menuOption?.type === "window" && windowId !== "") ? (
               windowLoadError ? (
                 <Alert severity="error" sx={{ maxWidth: 560, mx: 2 }}>
-                  <AlertTitle>{menuOption.name}</AlertTitle>
+                  <AlertTitle>{zoomAddress ? "Zoom" : menuOption?.name}</AlertTitle>
                   {windowLoadError === "No existe un modelo de ventana accesible con el perfil y contexto actuales." && (
                     <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
                       Con su perfil y ajustes actuales, no puede acceder a esta información.
