@@ -452,11 +452,13 @@ export interface ZoomAddress {
 
 export interface ZoomTarget extends ZoomAddress {
   ancestors: AncestorIdentities;
+  canCreate?: boolean;
 }
 
 export async function resolveZoom(address: ZoomAddress, columnId?: number): Promise<ZoomTarget> {
-  if (![address.windowId, address.tabId, address.recordId, ...(columnId === undefined ? [] : [columnId])]
-    .every(id => Number.isInteger(id) && id > 0 && id <= 2147483647))
+  if (![address.windowId, address.tabId, ...(columnId === undefined ? [] : [columnId])]
+    .every(id => Number.isInteger(id) && id > 0 && id <= 2147483647)
+    || !Number.isInteger(address.recordId) || address.recordId < 0 || address.recordId > 2147483647)
     throw new Error("Identificadores de Zoom inválidos");
   const params = new URLSearchParams({
     tabId: String(address.tabId),
@@ -1486,4 +1488,5 @@ export async function saveRecordWithBinary(tab: WindowSchemaTab, ancestors: Ance
   if (!created) throw new Error("El backend no devolvió la identidad del registro creado");
   return created;
 }
+
 

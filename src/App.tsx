@@ -1,6 +1,6 @@
 import { getAncestorIdentities, getRecordIdentity, identityKey, sameIdentity, isDescendantTab } from "./utils/recordIdentity";
 import { useEffect, useState } from "react";
-import { clearZoomAddress, loadZoomContext, readZoomAddress } from "./utils/zoom";
+import { clearZoomAddress, loadZoomContext, readZoomAddress, zoomUrl } from "./utils/zoom";
 import type { ZoomTarget } from "./api/libertyaApi";
 
 import {
@@ -318,6 +318,15 @@ function App() {
     });
   }
 
+  function handleZoomRecordCreated(recordId: number) {
+    if (!zoomTarget) return;
+    const address = { windowId: zoomTarget.windowId, tabId: zoomTarget.tabId, recordId };
+    // Reabrir por la identidad confirmada: el alta nunca desbloquea la lista
+    // y una recarga del navegador recupera el registro creado, no otro borrador.
+    window.history.replaceState(window.history.state, "", zoomUrl(address));
+    setZoomAddress(address);
+  }
+
   function handlePageChange(tabId: number, page: number) {
     setCurrentPages((current) => ({
       ...current,
@@ -610,7 +619,7 @@ function App() {
                         key={tab.ad_tab_id}
                         selected={active}
                         disabled={!!zoomTarget && tab.ad_tab_id !== zoomTarget.tabId
-                          && !isDescendantTab(tab, zoomTarget.tabId, windowSchema.tabs)}
+                          && (zoomTarget.recordId === 0 || !isDescendantTab(tab, zoomTarget.tabId, windowSchema.tabs))}
                         onClick={() =>
                           setActiveTab(index)
                         }
@@ -737,6 +746,8 @@ function App() {
             key={JSON.stringify([roleId, windowSchema.ad_window_id, selectedTab.ad_tab_id, ancestorScope, zoomTarget?.recordId])}
             windowId={windowSchema.ad_window_id}
             lockedRecordId={zoomTarget?.tabId === selectedTab.ad_tab_id ? zoomTarget.recordId : undefined}
+            zoomCanCreate={zoomTarget?.tabId === selectedTab.ad_tab_id && zoomTarget.canCreate === true}
+            onZoomRecordCreated={handleZoomRecordCreated}
             tab={selectedTab}
             parentTab={parentTab}
             parentRecord={parentRecord}
@@ -819,3 +830,4 @@ function App() {
 
 
 export default App;
+

@@ -110,6 +110,8 @@ interface Props {
   tab: WindowSchemaTab;
   windowId: number;
   lockedRecordId?: number;
+  zoomCanCreate?: boolean;
+  onZoomRecordCreated?: (recordId: number) => void;
   parentTab?: WindowSchemaTab;
   ancestors?: AncestorIdentities | null;
   parentRecord?: Record<string, unknown> | null;
@@ -180,6 +182,8 @@ export default function DynamicTab({
   tab,
   windowId,
   lockedRecordId,
+  zoomCanCreate,
+  onZoomRecordCreated,
   parentTab,
   ancestors,
   parentRecord,
@@ -260,24 +264,37 @@ export default function DynamicTab({
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [zoomMenu, setZoomMenu] = useState<{ x: number; y: number; columnId: number; recordId: number } | null>(null);
+  const [zoomMenu, setZoomMenu] = useState<{
+    x: number; y: number; columnId: number; recordId: number | null; refreshFieldId?: number;
+  } | null>(null);
   const [zoomError, setZoomError] = useState<string | null>(null);
+  const [lookupRefresh, setLookupRefresh] = useState<Record<number, number>>({});
+  const autoNewStarted = useRef(false);
 
-  function showZoomMenu(event: MouseEvent<HTMLElement>, field: WindowSchemaField, rawValue: unknown) {
+  function showZoomMenu(event: MouseEvent<HTMLElement>, field: WindowSchemaField, rawValue: unknown,
+    allowRefresh = false) {
     if (field.isencrypted || (field.reference?.type !== "lookup" && field.reference?.type !== "search")) return;
-    if (typeof rawValue !== "number" && typeof rawValue !== "string") return;
-    if (!/^[0-9]{1,10}$/.test(String(rawValue))) return;
-    const recordId = Number(rawValue);
-    if (recordId <= 0 || recordId > 2147483647) return;
+    const value = typeof rawValue === "string" || typeof rawValue === "number" ? String(rawValue).trim() : null;
+    // 0/ vacío representa ausencia de selección; el backend autoriza un alta.
+    const recordId = rawValue == null || value === "" ? 0
+      : value !== null && /^[0-9]{1,10}$/.test(value) && Number(value) <= 2147483647 ? Number(value) : null;
     event.preventDefault();
     event.stopPropagation();
-    setZoomMenu({ x: event.clientX, y: event.clientY, columnId: field.ad_column_id, recordId });
+    setZoomMenu({ x: event.clientX, y: event.clientY, columnId: field.ad_column_id, recordId,
+      refreshFieldId: allowRefresh && field.reference?.type === "lookup" ? field.ad_field_id : undefined });
+  }
+
+  function handleRefreshLookup() {
+    const fieldId = zoomMenu?.refreshFieldId;
+    setZoomMenu(null);
+    if (fieldId === undefined) return;
+    setLookupRefresh(previous => ({ ...previous, [fieldId]: (previous[fieldId] ?? 0) + 1 }));
   }
 
   async function handleZoom() {
     const selection = zoomMenu;
     setZoomMenu(null);
-    if (!selection) return;
+    if (!selection || selection.recordId === null) return;
     // Abrir durante el gesto del usuario evita los bloqueadores de popups.
     // Se hereda el sessionStorage contextual por copia, nunca mediante la URL.
     const destination = window.open("about:blank", "_blank");
@@ -822,7 +839,7 @@ export default function DynamicTab({
 
   function canWrite(method: "POST" | "PUT" | "DELETE"): boolean {
     return !!ancestors && tab.isreadonly !== true && !!tab.crud_endpoints?.[method]
-      && (method !== "POST" || (lockedRecordId === undefined && tab.isinsertrecord !== false))
+      && (method !== "POST" || ((lockedRecordId === undefined || zoomCanCreate === true) && tab.isinsertrecord !== false))
       && (method === "DELETE" || !!(tab.crud_endpoints?.GET ?? tab.data_endpoint));
   }
 
@@ -957,6 +974,7 @@ export default function DynamicTab({
 
     setSaveError(null);
     setSaveMessage(null);
+    setSaving(true);
 
     try {
       const state =
@@ -967,6 +985,7 @@ export default function DynamicTab({
               buildParentValues(),
           }
         );
+      if (!mountedRef.current) return;
 
       const newRecord:
         Record<string, unknown> = {};
@@ -1002,6 +1021,7 @@ export default function DynamicTab({
       );
 
     } catch (error) {
+      if (!mountedRef.current) return;
       console.error(
         `Error construyendo nuevo registro para AD_Tab_ID=${tab.ad_tab_id}`,
         error
@@ -1012,6 +1032,8 @@ export default function DynamicTab({
           ? error.message
           : "No fue posible inicializar el nuevo registro"
       );
+    } finally {
+      if (mountedRef.current) setSaving(false);
     }
   }
 
@@ -1131,6 +1153,14 @@ export default function DynamicTab({
       const keyValues = identityPathValues(tab, identity);
       if (!keyValues)
         throw new Error("El registro fue creado pero su identidad no es válida");
+
+      if (lockedRecordId !== undefined && onZoomRecordCreated) {
+        const id = Number(keyValues[0]);
+        if (keyValues.length !== 1 || !Number.isInteger(id) || id <= 0 || id > 2147483647)
+          throw new Error("El registro fue creado pero su identidad no es válida para Zoom");
+        onZoomRecordCreated(id);
+        return;
+      }
 
       const createdRecord = readEndpoint.startsWith("/v1.0/genericidentity/")
         ? await getRecordByIdentity(readEndpoint, identity)
@@ -1810,6 +1840,7 @@ export default function DynamicTab({
           visualState={visualState}
           requiredEmpty={isRequiredFieldEmpty(field)}
           contextValues={lookupContextValues}
+          refreshToken={lookupRefresh[field.ad_field_id] ?? 0}
           onChange={
             (value) =>
               setFieldValue(
@@ -2218,7 +2249,13 @@ export default function DynamicTab({
 
 
   useEffect(() => {
-    if (isNewRecord || isEditing || isNavigationDetached)
+    if (lockedRecordId !== 0 || autoNewStarted.current) return;
+    autoNewStarted.current = true;
+    void handleNewRecord();
+  }, [lockedRecordId]);
+
+  useEffect(() => {
+    if (lockedRecordId === 0 || isNewRecord || isEditing || isNavigationDetached)
       return;
 
     if (!(tab.crud_endpoints?.GET ?? tab.data_endpoint)) {
@@ -2408,7 +2445,7 @@ export default function DynamicTab({
               </Tooltip>
             )}
           </Box>
-          {lockedRecordId !== undefined && <Typography variant="caption" color="text.secondary">Zoom · Registro específico</Typography>}
+          {lockedRecordId !== undefined && <Typography variant="caption" color="text.secondary">Zoom · {lockedRecordId === 0 ? "Nuevo registro" : "Registro específico"}</Typography>}
           {tab.data_endpoint && (
             <Typography
               variant="body2"
@@ -2802,6 +2839,7 @@ export default function DynamicTab({
               setViewMode("grid")
             }
             disabled={
+              lockedRecordId === 0 ||
               isNewRecord ||
               isNavigationDetached ||
               isEditing ||
@@ -2822,6 +2860,7 @@ export default function DynamicTab({
               setViewMode("list")
             }
             disabled={
+              lockedRecordId === 0 ||
               isNewRecord ||
               isNavigationDetached ||
               isEditing ||
@@ -2865,6 +2904,10 @@ export default function DynamicTab({
             <span>
               <Button
               onClick={() => {
+                if (lockedRecordId === 0) {
+                  onCloseWindow();
+                  return;
+                }
                 calloutEpochRef.current += 1;
                 stateEvaluationRef.current += 1;
                 calloutPendingRef.current = false;
@@ -3147,7 +3190,7 @@ export default function DynamicTab({
                         {row.fields.map((field) => (
                           <Box
                             key={field.ad_field_id}
-                            onContextMenuCapture={event => showZoomMenu(event, field, getFieldValue(field))}
+                            onContextMenuCapture={event => showZoomMenu(event, field, getFieldValue(field), true)}
                             sx={{
                               minWidth: 0,
                               ...((field.reference?.type === "lookup" || field.reference?.type === "search")
@@ -3204,7 +3247,12 @@ export default function DynamicTab({
         anchorReference="anchorPosition"
         anchorPosition={zoomMenu ? { top: zoomMenu.y, left: zoomMenu.x } : undefined}
       >
-        <MenuItem onClick={() => void handleZoom()}>Zoom</MenuItem>
+        <MenuItem disabled={zoomMenu?.recordId == null} onClick={() => void handleZoom()}>
+          {zoomMenu?.recordId === 0 ? "Zoom (nuevo registro)" : "Zoom"}
+        </MenuItem>
+        {zoomMenu?.refreshFieldId !== undefined && (
+          <MenuItem onClick={handleRefreshLookup}>Actualizar</MenuItem>
+        )}
       </Menu>
       <Dialog open={zoomError !== null} onClose={() => setZoomError(null)}>
         <DialogTitle>No se pudo realizar Zoom</DialogTitle>
@@ -3226,6 +3274,7 @@ export default function DynamicTab({
     </Box>
   );
 }
+
 
 
 

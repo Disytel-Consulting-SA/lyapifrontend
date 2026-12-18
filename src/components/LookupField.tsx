@@ -32,6 +32,7 @@ interface Props {
   visualState: FieldVisualState;
   requiredEmpty: boolean;
   contextValues: Record<string, string>;
+  refreshToken?: number;
   onChange: (value: string) => void;
 }
 
@@ -43,6 +44,7 @@ export default function LookupField({
   visualState,
   requiredEmpty,
   contextValues,
+  refreshToken = 0,
   onChange,
 }: Props) {
   const [options, setOptions] =
@@ -125,6 +127,7 @@ export default function LookupField({
     endpoint,
     value,
     contextValues,
+    refreshToken,
   ]);
 
 
@@ -181,6 +184,7 @@ export default function LookupField({
     searchValue,
     contextValues,
     editable,
+    refreshToken,
   ]);
 
 

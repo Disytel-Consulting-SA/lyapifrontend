@@ -6,10 +6,15 @@ import { buildParentContextValues, getRecordIdentity, sameIdentity } from "./rec
 export function readZoomAddress(): ZoomAddress | null {
   const params = new URLSearchParams(window.location.search);
   if (!["windowId", "tabId", "recordId"].some(key => params.has(key))) return null;
+  // No interpretar un parámetro omitido como un alta (Number(null) === 0).
+  const parseId = (key: string) => {
+    const value = params.get(key);
+    return value !== null && /^[0-9]{1,10}$/.test(value) ? Number(value) : NaN;
+  };
   return {
-    windowId: Number(params.get("windowId")),
-    tabId: Number(params.get("tabId")),
-    recordId: Number(params.get("recordId")),
+    windowId: parseId("windowId"),
+    tabId: parseId("tabId"),
+    recordId: parseId("recordId"),
   };
 }
 
@@ -34,9 +39,11 @@ export function zoomUrl(target: ZoomAddress): string {
 export function zoomIdentityFilter(tab: WindowSchemaTab, id: number): string {
   const key = tab.pk_columns?.[0];
   if (tab.pk_columns?.length !== 1 || !key || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
-    || !Number.isInteger(id) || id <= 0 || id > 2147483647)
+    || !Number.isInteger(id) || id < 0 || id > 2147483647)
     throw new Error("Zoom requiere una identidad numérica simple");
-  return `${key}=${id}`;
+  // El valor cero distingue una apertura en inserción. Si algún consumidor
+  // solicita registros antes de inicializar el alta, el filtro nunca devuelve filas.
+  return id === 0 ? `${key}=0 AND ${key}>0` : `${key}=${id}`;
 }
 
 /** Verifica el destino y recupera únicamente los registros necesarios de su rama ancestral. */
@@ -47,7 +54,11 @@ export async function loadZoomContext(address: ZoomAddress) {
   const schema = await getWindowSchema(target.windowId);
   const activeIndex = schema.tabs.findIndex(tab => tab.ad_tab_id === target.tabId);
   if (activeIndex < 0) throw new Error("La pestaña de Zoom no está disponible");
-  zoomIdentityFilter(schema.tabs[activeIndex], target.recordId);
+  const targetTab = schema.tabs[activeIndex];
+  zoomIdentityFilter(targetTab, target.recordId);
+  if (target.recordId === 0 && (targetTab.tablevel !== 0 || target.canCreate !== true
+    || !targetTab.crud_endpoints?.POST || targetTab.isreadonly || targetTab.isinsertrecord === false))
+    throw new Error("La pestaña de destino no permite iniciar el alta mediante Zoom");
 
   const parents: WindowSchemaTab[] = [];
   const visited = new Set<number>([target.tabId]);
@@ -86,3 +97,4 @@ export async function loadZoomContext(address: ZoomAddress) {
   }
   return { target, schema, activeIndex, currentRecords };
 }
+
