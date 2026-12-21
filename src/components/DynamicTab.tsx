@@ -210,13 +210,15 @@ export default function DynamicTab({
   const previousCalloutValuesRef = useRef(new Map<string, unknown>());
   const queuedFieldsRef = useRef(new Map<string, WindowSchemaField>());
   const calloutEpochRef = useRef(0);
-  const calloutPendingRef = useRef(false);
+  const fieldCommitPromiseRef = useRef<Promise<boolean> | null>(null);
+  const saveInProgressRef = useRef(false);
   const stateEvaluationRef = useRef(0);
   const mountedRef = useRef(false);
   useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      fieldCommitPromiseRef.current = null;
       calloutEpochRef.current += 1;
       stateEvaluationRef.current += 1;
     };
@@ -257,8 +259,14 @@ export default function DynamicTab({
   const [isNavigationDetached, setIsNavigationDetached] =
     useState(false);
 
-  const [fieldStates, setFieldStates] =
+  const [fieldStates, setFieldStatesState] =
     useState<WindowRecordFieldState[]>([]);
+  const fieldStatesRef = useRef<WindowRecordFieldState[]>([]);
+
+  function setFieldStates(fields: WindowRecordFieldState[]) {
+    fieldStatesRef.current = fields;
+    setFieldStatesState(fields);
+  }
 
   const [originalRecord, setOriginalRecord] =
     useState<Record<string, unknown> | null>(null);
@@ -421,19 +429,47 @@ export default function DynamicTab({
     return values;
   }
 
-  async function commitFieldValue(
+  // El compromiso de un campo incluye el callout y la reevaluación de estado.
+  // Compartir la promesa permite que Guardar espere también el blur en curso.
+  function commitFieldValue(
     field: WindowSchemaField,
     currentRecord = recordRef.current
-  ) {
+  ): Promise<boolean> {
     const key = field.columnname.toLowerCase();
-    if (!dirtyFieldsRef.current.has(key)) {
-      return;
+    const active = fieldCommitPromiseRef.current;
+    if (active) {
+      if (dirtyFieldsRef.current.has(key))
+        queuedFieldsRef.current.set(key, field);
+      return active;
     }
-    if (calloutPendingRef.current) {
-      queuedFieldsRef.current.set(key, field);
-      return;
-    }
+    if (!dirtyFieldsRef.current.has(key)) return Promise.resolve(true);
+
+    const pending: Promise<boolean> = Promise.resolve().then(async () => {
+      let succeeded = await runFieldCommit(field, currentRecord);
+      while (succeeded && fieldCommitPromiseRef.current === pending &&
+          queuedFieldsRef.current.size > 0) {
+        const next = queuedFieldsRef.current.values().next().value;
+        if (!next) break;
+        succeeded = await runFieldCommit(next, recordRef.current);
+      }
+      return succeeded && fieldCommitPromiseRef.current === pending;
+    });
+    fieldCommitPromiseRef.current = pending;
+    const clear = () => {
+      if (fieldCommitPromiseRef.current === pending)
+        fieldCommitPromiseRef.current = null;
+    };
+    void pending.then(clear, clear);
+    return pending;
+  }
+
+  async function runFieldCommit(
+    field: WindowSchemaField,
+    currentRecord: Record<string, unknown>
+  ): Promise<boolean> {
+    const key = field.columnname.toLowerCase();
     queuedFieldsRef.current.delete(key);
+    if (!dirtyFieldsRef.current.has(key)) return true;
     dirtyFieldsRef.current.delete(key);
 
     if ((!isNewRecord && !isEditing)
@@ -442,7 +478,7 @@ export default function DynamicTab({
         currentRecord,
         field.columnname
       );
-      return;
+      return true;
     }
 
 
@@ -450,7 +486,7 @@ export default function DynamicTab({
       dirtyFieldsRef.current.add(key);
       setFailedCalloutField(field);
       setCalloutError("No se dispone del contexto ancestral completo para ejecutar el callout");
-      return;
+      return false;
     }
 
     let recordIds: string[] | undefined;
@@ -460,10 +496,12 @@ export default function DynamicTab({
         getRecordKeyValues();
 
       if (!keyValues) {
+        dirtyFieldsRef.current.add(key);
+        setFailedCalloutField(field);
         setCalloutError(
           "No fue posible determinar la clave del registro para ejecutar el callout"
         );
-        return;
+        return false;
       }
 
       recordIds =
@@ -474,12 +512,10 @@ export default function DynamicTab({
 
 
     const epoch = ++calloutEpochRef.current;
-    calloutPendingRef.current = true;
     setCalloutPending(true);
     setCalloutError(null);
     setCalloutMessage(null);
 
-    let succeeded = false;
     try {
 
       const result = await executeTabFieldCallout(
@@ -511,7 +547,7 @@ export default function DynamicTab({
       );
 
       if (epoch !== calloutEpochRef.current) {
-        return;
+        return false;
       }
 
       const updatedRecord = { ...recordRef.current };
@@ -534,10 +570,10 @@ export default function DynamicTab({
       setFailedCalloutField(null);
       previousCalloutValuesRef.current.delete(key);
       await reevaluateRecordState(updatedRecord, field.columnname);
-      succeeded = true;
+      return epoch === calloutEpochRef.current;
     } catch (error) {
       if (epoch !== calloutEpochRef.current) {
-        return;
+        return false;
       }
       console.error(`Error ejecutando callout para ${field.columnname}`, error);
       if (error instanceof CalloutValidationError) {
@@ -555,18 +591,10 @@ export default function DynamicTab({
       setCalloutError(
         error instanceof Error ? error.message : "No fue posible actualizar los campos"
       );
+      return false;
     } finally {
       if (epoch === calloutEpochRef.current) {
-        calloutPendingRef.current = false;
         setCalloutPending(false);
-        while (succeeded && queuedFieldsRef.current.size > 0 && !calloutPendingRef.current) {
-          const nextField = queuedFieldsRef.current.values().next().value;
-          if (!nextField) {
-            break;
-          }
-          queuedFieldsRef.current.delete(nextField.columnname.toLowerCase());
-          void commitFieldValue(nextField);
-        }
       }
     }
   }
@@ -584,6 +612,8 @@ export default function DynamicTab({
   function isFieldEditable(
     field: WindowSchemaField
   ): boolean {
+
+    if (saving) return false;
 
     if ((isEditing && (isIdentityColumn(tab, field) || isContextualParentColumn(tab, field))) || (isNewRecord && (isGeneratedIdentityColumn(tab, field) || isContextualParentColumn(tab, field))))
       return false;
@@ -1015,6 +1045,7 @@ export default function DynamicTab({
       );
 
       setFieldStates(state.fields);
+      fieldCommitPromiseRef.current = null;
       calloutEpochRef.current += 1;
       dirtyFieldsRef.current.clear();
       calloutDerivedFieldsRef.current.clear();
@@ -1054,6 +1085,7 @@ export default function DynamicTab({
 
   function handleEditRecord() {
     if (!canWrite("PUT") || saving || !getRecordIdentity(tab, record)) return;
+    fieldCommitPromiseRef.current = null;
     calloutDerivedFieldsRef.current.clear();
     dirtyFieldsRef.current.clear();
     previousCalloutValuesRef.current.clear();
@@ -1076,7 +1108,7 @@ export default function DynamicTab({
   function handleCancelEdit() {
     calloutEpochRef.current += 1;
     stateEvaluationRef.current += 1;
-    calloutPendingRef.current = false;
+    fieldCommitPromiseRef.current = null;
     dirtyFieldsRef.current.clear();
     previousCalloutValuesRef.current.clear();
     queuedFieldsRef.current.clear();
@@ -1116,21 +1148,40 @@ export default function DynamicTab({
   }
 
 
-  function canSaveAfterCallouts(): boolean {
-    if (calloutPendingRef.current || failedCalloutField) return false;
-    // Un blur y un clic en Guardar pueden ocurrir en el mismo ciclo de
-    // eventos. No persistir una modificación antes de resolver su callout.
-    const pending = tab.fields.find(field => field.has_callout &&
-      dirtyFieldsRef.current.has(field.columnname.toLowerCase()));
-    if (pending) {
-      void commitFieldValue(pending);
-      return false;
+  async function runSaveAfterCallouts(persist: () => Promise<void>) {
+    if (saving || saveInProgressRef.current) return;
+    if (failedCalloutField && !fieldCommitPromiseRef.current) return;
+    saveInProgressRef.current = true;
+    setSaving(true);
+    try {
+      // El campo enfocado puede haber iniciado su blur justo antes del clic.
+      const active = fieldCommitPromiseRef.current;
+      if (active && !(await active)) return;
+
+      // También cubre controles que todavía no hayan disparado su blur.
+      for (;;) {
+        if (!mountedRef.current) return;
+        const pending = tab.fields.find(field =>
+          dirtyFieldsRef.current.has(field.columnname.toLowerCase()));
+        if (!pending) break;
+        if (!(await commitFieldValue(pending))) return;
+      }
+      if (mountedRef.current) await persist();
+    } catch (error) {
+      console.error("Error preparando el registro para guardar", error);
+      if (mountedRef.current) setSaveError(error instanceof Error ? error.message : "No fue posible preparar el registro para guardar");
+    } finally {
+      saveInProgressRef.current = false;
+      if (mountedRef.current) setSaving(false);
     }
-    return true;
   }
 
   async function handleSaveNewRecord() {
-    if (!canSaveAfterCallouts()) return;
+    await runSaveAfterCallouts(persistNewRecord);
+  }
+
+  async function persistNewRecord() {
+    const record = recordRef.current;
 
     const createEndpoint = tab.crud_endpoints?.POST;
     const readEndpoint = tab.crud_endpoints?.GET ?? tab.data_endpoint;
@@ -1151,7 +1202,7 @@ export default function DynamicTab({
       validateCreateRecord(
         tab,
         record,
-        fieldStates,
+        fieldStatesRef.current,
         true
       ).filter(field => field.reference?.type !== "binary" || !(binaryChanges[field.ad_column_id] instanceof File));
 
@@ -1165,7 +1216,6 @@ export default function DynamicTab({
       return;
     }
 
-    setSaving(true);
     setSaveError(null);
     setSaveMessage(null);
 
@@ -1252,14 +1302,16 @@ export default function DynamicTab({
           error instanceof Error ? error.message : "No fue posible crear el registro"
       );
 
-    } finally {
-      setSaving(false);
     }
   }
 
 
   async function handleSaveEditedRecord() {
-    if (!canSaveAfterCallouts()) return;
+    await runSaveAfterCallouts(persistEditedRecord);
+  }
+
+  async function persistEditedRecord() {
+    const record = recordRef.current;
     if (!tab.crud_endpoints?.PUT || !(tab.crud_endpoints.GET ?? tab.data_endpoint)) {
       setSaveError(
         "La pestaña no admite modificaciones contextuales"
@@ -1293,7 +1345,7 @@ export default function DynamicTab({
       validateUpdateRecord(
         tab,
         record,
-        fieldStates,
+        fieldStatesRef.current,
         true
       );
 
@@ -1307,7 +1359,6 @@ export default function DynamicTab({
       return;
     }
 
-    setSaving(true);
     setSaveError(null);
     setSaveMessage(null);
 
@@ -1390,14 +1441,13 @@ export default function DynamicTab({
           : "No fue posible actualizar el registro"
       );
 
-    } finally {
-      setSaving(false);
     }
   }
 
 
   function resetAfterDelete() {
     // Invalidar la ficha y las evaluaciones pendientes del registro eliminado.
+    fieldCommitPromiseRef.current = null;
     stateEvaluationRef.current += 1;
     calloutEpochRef.current += 1;
     dirtyFieldsRef.current.clear();
@@ -2294,7 +2344,7 @@ export default function DynamicTab({
   useEffect(() => {
     calloutEpochRef.current += 1;
     stateEvaluationRef.current += 1;
-    calloutPendingRef.current = false;
+    fieldCommitPromiseRef.current = null;
     dirtyFieldsRef.current.clear();
     calloutDerivedFieldsRef.current.clear();
     previousCalloutValuesRef.current.clear();
@@ -2981,7 +3031,6 @@ export default function DynamicTab({
               }
               disabled={
                 saving ||
-                calloutPending ||
                 failedCalloutField !== null
               }
               aria-label={saving ? "Guardando..." : "Guardar"}
@@ -3001,7 +3050,7 @@ export default function DynamicTab({
                 }
                 calloutEpochRef.current += 1;
                 stateEvaluationRef.current += 1;
-                calloutPendingRef.current = false;
+                fieldCommitPromiseRef.current = null;
 
                 dirtyFieldsRef.current.clear();
                 calloutDerivedFieldsRef.current.clear();
@@ -3039,7 +3088,7 @@ export default function DynamicTab({
               onClick={
                 handleSaveEditedRecord
               }
-              disabled={saving || calloutPending || failedCalloutField !== null}
+              disabled={saving || failedCalloutField !== null}
               aria-label={saving ? "Guardando..." : "Guardar"}
             >
                 <SaveOutlinedIcon fontSize="small" />
