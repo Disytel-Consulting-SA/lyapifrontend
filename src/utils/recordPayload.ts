@@ -250,7 +250,8 @@ export function buildUpdatePayload(
   tab: WindowSchemaTab,
   record: Record<string, unknown>,
   originalRecord: Record<string, unknown>,
-  contextual = false
+  contextual = false,
+  calloutDerivedFields: ReadonlySet<string> = new Set()
 ): Record<string, unknown> {
 
   const payload: Record<string, unknown> = {};
@@ -271,7 +272,12 @@ export function buildUpdatePayload(
     if (field.reference?.type === "button")
       return;
 
-    if (tab.isreadonly === true || field.isreadonly === true)
+    // Permitir campos calculados por el callout, no una edición manual
+    // de campos de solo lectura. Las restricciones de identidad, auditoría,
+    // columnas virtuales, binarias y botones conservan prioridad.
+    if (tab.isreadonly === true || (field.isreadonly === true && !calloutDerivedFields.has(columnName)))
+      return;
+    if (field.isreadonly === true && ["processed", "docstatus", "docaction"].includes(columnName))
       return;
 
     const value = record[columnName];

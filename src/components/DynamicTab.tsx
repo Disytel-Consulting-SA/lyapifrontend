@@ -206,6 +206,7 @@ export default function DynamicTab({
   }, [tab.ad_table_id, attachmentRecordId]);
   const recordRef = useRef<Record<string, unknown>>({});
   const dirtyFieldsRef = useRef(new Set<string>());
+  const calloutDerivedFieldsRef = useRef(new Set<string>());
   const previousCalloutValuesRef = useRef(new Map<string, unknown>());
   const queuedFieldsRef = useRef(new Map<string, WindowSchemaField>());
   const calloutEpochRef = useRef(0);
@@ -381,7 +382,6 @@ export default function DynamicTab({
     }
 
   if ((isNewRecord || isEditing)
-      && tab.parent_ad_tab_id === undefined
       && field.has_callout
       && !previousCalloutValuesRef.current.has(key)) {
     previousCalloutValuesRef.current.set(
@@ -396,6 +396,7 @@ export default function DynamicTab({
     };
     recordRef.current = updatedRecord;
     dirtyFieldsRef.current.add(key);
+    calloutDerivedFieldsRef.current.delete(key);
     setRecord(updatedRecord);
     setCalloutMessage(null);
     if (!failedCalloutField || failedCalloutField.ad_field_id === field.ad_field_id) {
@@ -432,10 +433,10 @@ export default function DynamicTab({
       queuedFieldsRef.current.set(key, field);
       return;
     }
+    queuedFieldsRef.current.delete(key);
     dirtyFieldsRef.current.delete(key);
 
     if ((!isNewRecord && !isEditing)
-        || tab.parent_ad_tab_id !== undefined
         || !field.has_callout) {
       await reevaluateRecordState(
         currentRecord,
@@ -444,6 +445,13 @@ export default function DynamicTab({
       return;
     }
 
+
+    if (tab.tablevel > 0 && (!ancestors || Object.keys(ancestors).length === 0)) {
+      dirtyFieldsRef.current.add(key);
+      setFailedCalloutField(field);
+      setCalloutError("No se dispone del contexto ancestral completo para ejecutar el callout");
+      return;
+    }
 
     let recordIds: string[] | undefined;
 
@@ -494,6 +502,8 @@ export default function DynamicTab({
           inserting:
             isNewRecord,
 
+          ...(tab.tablevel > 0 && ancestors ? { ancestors } : {}),
+
           ...(recordIds !== undefined
           ? { record_ids: recordIds }
           : {}),
@@ -514,6 +524,8 @@ export default function DynamicTab({
           || (isNewRecord && changedField && isGeneratedIdentityColumn(tab, changedField));
         if (!protectedColumn && !dirtyFieldsRef.current.has(changedKey)) {
           updatedRecord[changedKey] = value;
+          if (changedField)
+            calloutDerivedFieldsRef.current.add(changedKey);
         }
       }
       recordRef.current = updatedRecord;
@@ -946,6 +958,7 @@ export default function DynamicTab({
     selectedRecord: Record<string, unknown>,
     recordPage: number
   ) {
+    calloutDerivedFieldsRef.current.clear();
     setRecord(selectedRecord);
     recordRef.current = selectedRecord;
 
@@ -1004,6 +1017,7 @@ export default function DynamicTab({
       setFieldStates(state.fields);
       calloutEpochRef.current += 1;
       dirtyFieldsRef.current.clear();
+      calloutDerivedFieldsRef.current.clear();
       previousCalloutValuesRef.current.clear();
       queuedFieldsRef.current.clear();
       recordRef.current = newRecord;
@@ -1040,6 +1054,13 @@ export default function DynamicTab({
 
   function handleEditRecord() {
     if (!canWrite("PUT") || saving || !getRecordIdentity(tab, record)) return;
+    calloutDerivedFieldsRef.current.clear();
+    dirtyFieldsRef.current.clear();
+    previousCalloutValuesRef.current.clear();
+    queuedFieldsRef.current.clear();
+    setFailedCalloutField(null);
+    setCalloutError(null);
+    setCalloutMessage(null);
     setSaveError(null);
     setSaveMessage(null);
 
@@ -1053,6 +1074,17 @@ export default function DynamicTab({
 
 
   function handleCancelEdit() {
+    calloutEpochRef.current += 1;
+    stateEvaluationRef.current += 1;
+    calloutPendingRef.current = false;
+    dirtyFieldsRef.current.clear();
+    previousCalloutValuesRef.current.clear();
+    queuedFieldsRef.current.clear();
+    calloutDerivedFieldsRef.current.clear();
+    setCalloutPending(false);
+    setFailedCalloutField(null);
+    setCalloutError(null);
+    setCalloutMessage(null);
     setBinaryChanges({});
     if (originalRecord) {
       const restoredRecord = {
@@ -1084,10 +1116,21 @@ export default function DynamicTab({
   }
 
 
-  async function handleSaveNewRecord() {
-    if (calloutPendingRef.current || failedCalloutField) {
-      return;
+  function canSaveAfterCallouts(): boolean {
+    if (calloutPendingRef.current || failedCalloutField) return false;
+    // Un blur y un clic en Guardar pueden ocurrir en el mismo ciclo de
+    // eventos. No persistir una modificación antes de resolver su callout.
+    const pending = tab.fields.find(field => field.has_callout &&
+      dirtyFieldsRef.current.has(field.columnname.toLowerCase()));
+    if (pending) {
+      void commitFieldValue(pending);
+      return false;
     }
+    return true;
+  }
+
+  async function handleSaveNewRecord() {
+    if (!canSaveAfterCallouts()) return;
 
     const createEndpoint = tab.crud_endpoints?.POST;
     const readEndpoint = tab.crud_endpoints?.GET ?? tab.data_endpoint;
@@ -1216,6 +1259,7 @@ export default function DynamicTab({
 
 
   async function handleSaveEditedRecord() {
+    if (!canSaveAfterCallouts()) return;
     if (!tab.crud_endpoints?.PUT || !(tab.crud_endpoints.GET ?? tab.data_endpoint)) {
       setSaveError(
         "La pestaña no admite modificaciones contextuales"
@@ -1273,7 +1317,8 @@ export default function DynamicTab({
           tab,
           record,
           originalRecord,
-          true
+          true,
+          calloutDerivedFieldsRef.current
         );
 
       if (
@@ -1356,6 +1401,7 @@ export default function DynamicTab({
     stateEvaluationRef.current += 1;
     calloutEpochRef.current += 1;
     dirtyFieldsRef.current.clear();
+    calloutDerivedFieldsRef.current.clear();
     previousCalloutValuesRef.current.clear();
     queuedFieldsRef.current.clear();
     setRecord({});
@@ -2250,6 +2296,7 @@ export default function DynamicTab({
     stateEvaluationRef.current += 1;
     calloutPendingRef.current = false;
     dirtyFieldsRef.current.clear();
+    calloutDerivedFieldsRef.current.clear();
     previousCalloutValuesRef.current.clear();
     queuedFieldsRef.current.clear();
     setCalloutPending(false);
@@ -2957,6 +3004,7 @@ export default function DynamicTab({
                 calloutPendingRef.current = false;
 
                 dirtyFieldsRef.current.clear();
+                calloutDerivedFieldsRef.current.clear();
                 previousCalloutValuesRef.current.clear();
                 queuedFieldsRef.current.clear();
 
@@ -2991,7 +3039,7 @@ export default function DynamicTab({
               onClick={
                 handleSaveEditedRecord
               }
-              disabled={saving}
+              disabled={saving || calloutPending || failedCalloutField !== null}
               aria-label={saving ? "Guardando..." : "Guardar"}
             >
                 <SaveOutlinedIcon fontSize="small" />

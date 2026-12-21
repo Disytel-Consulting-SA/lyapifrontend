@@ -114,6 +114,7 @@ export interface WindowCalloutRequest {
   values: Record<string, unknown>;
   inserting: boolean;
   record_ids?: string[];
+  ancestors?: AncestorIdentities;
 }
 
 export interface WindowCalloutResponse {
