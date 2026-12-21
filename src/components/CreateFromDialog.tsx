@@ -77,7 +77,16 @@ export default function CreateFromDialog({ title, tabId, recordId, onClose, onPr
     setDocuments([]);
     setError(null);
     getCreateFromSources(tabId, recordId, { source, search, limit: PAGE_SIZE, page }, controller.signal)
-      .then(result => { if (!controller.signal.aborted) setDocuments(result.documents); })
+      .then(result => {
+        if (controller.signal.aborted) return;
+        setDocuments(result.documents);
+        // Una búsqueda explícita con un único resultado no requiere
+        // una segunda selección manual. No se incorporan líneas hasta confirmar.
+        if (search && page === 1 && result.documents.length === 1) {
+          setSourceId(result.documents[0].id);
+          setLoadingLines(true);
+        }
+      })
       .catch(err => { if (!controller.signal.aborted) setError(message(err)); })
       .finally(() => { if (!controller.signal.aborted) setLoadingDocuments(false); });
     return () => controller.abort();
@@ -228,7 +237,9 @@ export default function CreateFromDialog({ title, tabId, recordId, onClose, onPr
                       <TextField select fullWidth size="small" label="Documento origen" value={sourceId === null ? "" : String(sourceId)}
                         disabled={saving || loadingDocuments || documents.length === 0}
                         onChange={event => selectDocument(event.target.value)}
-                        helperText={loadingDocuments ? "Buscando documentos..." : documents.length === 0 ? "No se encontraron documentos" : undefined}>
+                        helperText={loadingDocuments ? "Buscando documentos..." : documents.length === 0
+                          ? "No se encontraron documentos" : sourceId === null
+                            ? `${documents.length} documento${documents.length === 1 ? "" : "s"} en esta página. Seleccioná el origen.` : undefined}>
                         <MenuItem value=""><em>Seleccionar documento</em></MenuItem>
                         {documents.map(doc => (
                           <MenuItem key={doc.id} value={String(doc.id)}>{documentLabel(doc)}</MenuItem>
