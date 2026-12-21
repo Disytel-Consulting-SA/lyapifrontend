@@ -3,6 +3,11 @@ import {
   Button,
   ButtonGroup,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Typography,
   Menu,
   MenuItem,
   Tooltip,
@@ -42,6 +47,7 @@ export default function DocumentActionButton({
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [processError, setProcessError] = useState<string | null>(null);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
 
 
@@ -68,6 +74,7 @@ export default function DocumentActionButton({
 
 
   useEffect(() => {
+    setProcessError(null);
     void loadActions();
   }, [tableName, recordId]);
 
@@ -82,6 +89,7 @@ export default function DocumentActionButton({
   async function executeAction(action: DocumentAction) {
     setAnchorEl(null);
     setProcessing(true);
+    setProcessError(null);
     setError(null);
 
     try {
@@ -93,7 +101,7 @@ export default function DocumentActionButton({
     } catch (error) {
       console.error(`Error procesando ${tableName}/${recordId} con acción ${action.value}`, error);
 
-      setError(
+      setProcessError(
         error instanceof Error
           ? error.message
           : "No fue posible procesar el documento"
@@ -104,9 +112,27 @@ export default function DocumentActionButton({
   }
 
 
+  // Los errores al ejecutar una acción deben mostrarse de forma explícita;
+  // un tooltip no es visible en pantallas táctiles ni fuera del botón.
+  const errorDialog = processError !== null && (
+    <span onClick={(event) => event.stopPropagation()}>
+      <Dialog open onClose={() => setProcessError(null)}
+        maxWidth="sm" fullWidth>
+        <DialogTitle>No se pudo procesar el documento</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ overflowWrap: "anywhere" }}>{processError}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setProcessError(null)} autoFocus>Aceptar</Button>
+        </DialogActions>
+      </Dialog>
+    </span>
+  );
+
   if (listMode) {
     return (
       <>
+        {errorDialog}
         <Tooltip title={error ?? "Acciones del documento"}>
           <span>
             <Button
@@ -155,6 +181,7 @@ export default function DocumentActionButton({
 
   return (
     <>
+      {errorDialog}
       <Tooltip title={error ?? defaultAction.description ?? ""}>
         <ButtonGroup variant="contained" size="small" disabled={disabled || processing}>
           <Button onClick={() => void executeAction(defaultAction)}>
