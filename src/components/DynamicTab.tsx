@@ -1599,6 +1599,49 @@ export default function DynamicTab({
     }
   }
 
+  async function handleCreateFromProcessed() {
+    setSaveError(null);
+    setSaveMessage("Líneas incorporadas correctamente.");
+    // El refresco normal ya recupera los datos de la cabecera y su estado.
+    setRefreshToken(current => current + 1);
+    if (!isNavigationDetached) return;
+
+    // Una cabecera recién creada no participa de la navegación por páginas.
+    // Recuperar su identidad exacta sin modificar el conjunto navegable.
+    const recordId = getDocumentRecordId();
+    if (recordId === undefined) return;
+    try {
+      const { records } = await getTabRecords(tab.ad_tab_id, {
+        parent_values: buildParentValues(),
+        filter: zoomIdentityFilter(tab, recordId),
+        limit: 1,
+        page: 1,
+      });
+      if (!mountedRef.current || getLegacyRecordId(tab, recordRef.current) !== recordId) return;
+      const updated = records[0];
+      if (!updated) throw new Error("Registro no disponible");
+      setRecord(updated);
+      recordRef.current = updated;
+      setOriginalRecord({ ...updated });
+      onRecordChange(tab.ad_tab_id, updated);
+      await reevaluateRecordState(updated);
+    } catch (error) {
+      if (!mountedRef.current || getLegacyRecordId(tab, recordRef.current) !== recordId) return;
+      console.error("No se pudo refrescar el documento después de Crear Desde", error);
+      setSaveError("Las líneas fueron incorporadas, pero no se pudo actualizar el documento en pantalla.");
+    }
+  }
+
+  function isCreateFromDisabled(field: WindowSchemaField): boolean {
+    return field.reference?.button_type === "create-from" &&
+      (isMetadataReadOnly(field) || getFieldState(field)?.readonly === true);
+  }
+
+  function handleButtonProcessed(field: WindowSchemaField) {
+    if (field.reference?.button_type === "create-from") void handleCreateFromProcessed();
+    else setRefreshToken(current => current + 1);
+  }
+
   const formLayout = buildFormLayout();
 
 
@@ -1701,9 +1744,10 @@ export default function DynamicTab({
           key={field.ad_field_id}
           field={field}
           tableName={tab.tablename}
+          tabId={tab.ad_tab_id}
           recordId={getDocumentRecordId()}
-          disabled={isNewRecord || isEditing || getDocumentRecordId() === undefined}
-          onProcessed={() => setRefreshToken((current) => current + 1)}
+          disabled={isNewRecord || isEditing || getDocumentRecordId() === undefined || isCreateFromDisabled(field)}
+          onProcessed={() => handleButtonProcessed(field)}
         />
       );
     }
@@ -3017,9 +3061,10 @@ export default function DynamicTab({
                   compact
                   field={field}
                   tableName={tab.tablename}
+                  tabId={tab.ad_tab_id}
                   recordId={getDocumentRecordId()}
-                  disabled={isNewRecord || isEditing || saving || calloutPending || getDocumentRecordId() === undefined}
-                  onProcessed={() => setRefreshToken((current) => current + 1)}
+                  disabled={isNewRecord || isEditing || saving || calloutPending || getDocumentRecordId() === undefined || isCreateFromDisabled(field)}
+                  onProcessed={() => handleButtonProcessed(field)}
                 />
               ))}
           </Box>

@@ -1490,3 +1490,119 @@ export async function saveRecordWithBinary(tab: WindowSchemaTab, ancestors: Ance
 }
 
 
+
+
+// Crear Desde: el backend determina los orígenes y campos disponibles según la pestaña.
+export interface CreateFromSourceType {
+  value: string;
+  name: string;
+}
+
+export interface CreateFromDocumentOption {
+  id: number;
+  document_no: string;
+  date: string | null;
+  total: number;
+}
+
+export interface CreateFromLocator {
+  id: number;
+  name: string;
+}
+
+export interface CreateFromSources {
+  sales_transaction: boolean;
+  bpartner_id: number;
+  warehouse_id: number;
+  source_types: CreateFromSourceType[];
+  documents: CreateFromDocumentOption[];
+  locator_required?: boolean;
+  locator_warehouse_id?: number;
+  default_locator_id?: number | null;
+  locators?: CreateFromLocator[];
+  locator_error?: string;
+}
+
+export interface CreateFromLine {
+  id: number;
+  line_no: number;
+  item_code?: string | null;
+  product_name?: string | null;
+  description?: string | null;
+  instance_name?: string | null;
+  uom?: string | null;
+  quantity: number;
+  remaining_quantity: number;
+}
+
+export interface CreateFromRequest {
+  source: string;
+  source_id: number;
+  locator_id?: number;
+  line_ids: number[];
+}
+
+export interface CreateFromResult {
+  created_count: number;
+  line_ids: number[];
+}
+
+interface CreateFromQuery {
+  source?: string;
+  sourceId?: number;
+  search?: string;
+  limit?: number;
+  page?: number;
+}
+
+function createFromUrl(tabId: number, recordId: number): string {
+  if (![tabId, recordId].every(id => Number.isInteger(id) && id > 0 && id <= 2147483647))
+    throw new Error("Identidad de Crear Desde inválida");
+  return `${BASE_URL}/v1.0/createfrom/${tabId}/${recordId}`;
+}
+
+async function createFromResponse<T>(response: Response, fallback: string): Promise<T> {
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new Error(typeof detail?.message === "string" && detail.message
+      ? detail.message : `${fallback} (${response.status})`);
+  }
+  return response.json();
+}
+
+export async function getCreateFromSources(
+  tabId: number, recordId: number, query: CreateFromQuery = {}, signal?: AbortSignal
+): Promise<CreateFromSources> {
+  const params = new URLSearchParams();
+  if (query.source) params.set("source", query.source);
+  if (query.sourceId !== undefined) params.set("sourceId", String(query.sourceId));
+  if (query.search) params.set("search", query.search);
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.page !== undefined) params.set("page", String(query.page));
+  const suffix = params.toString();
+  const response = await authenticatedFetch(
+    createFromUrl(tabId, recordId) + (suffix ? `?${suffix}` : ""), { signal }, false
+  );
+  return createFromResponse(response, "No se pudo consultar Crear Desde");
+}
+
+export async function getCreateFromLines(
+  tabId: number, recordId: number, source: string, sourceId: number, signal?: AbortSignal
+): Promise<CreateFromLine[]> {
+  const params = new URLSearchParams({ source, sourceId: String(sourceId) });
+  const response = await authenticatedFetch(
+    `${createFromUrl(tabId, recordId)}/lines?${params}`, { signal }, false
+  );
+  return createFromResponse(response, "No se pudieron recuperar las líneas");
+}
+
+export async function executeCreateFrom(
+  tabId: number, recordId: number, request: CreateFromRequest
+): Promise<CreateFromResult> {
+  const response = await authenticatedFetch(createFromUrl(tabId, recordId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  }, false);
+  return createFromResponse(response, "No se pudo incorporar la selección");
+}
