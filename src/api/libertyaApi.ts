@@ -1502,7 +1502,7 @@ export interface CreateFromDocumentOption {
   id: number;
   document_no: string;
   date: string | null;
-  total: number;
+  total: number | null;
 }
 
 export interface CreateFromLocator {
