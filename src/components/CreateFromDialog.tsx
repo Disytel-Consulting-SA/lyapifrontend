@@ -197,8 +197,7 @@ export default function CreateFromDialog({ title, tabId, recordId, onClose, onPr
   }
 
   return (
-    <Dialog open onClose={() => { if (!saving) onClose(); }} maxWidth="lg" fullWidth
-      disableEscapeKeyDown={saving}>
+    <Dialog open onClose={() => { if (!saving) onClose(); }} maxWidth="lg" fullWidth>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent dividers>
         {initialLoading ? (
@@ -225,7 +224,7 @@ export default function CreateFromDialog({ title, tabId, recordId, onClose, onPr
                           disabled={saving || !source}>Buscar</Button>
                       </Box>
                     </Box>
-                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
                       <TextField select fullWidth size="small" label="Documento origen" value={sourceId === null ? "" : String(sourceId)}
                         disabled={saving || loadingDocuments || documents.length === 0}
                         onChange={event => selectDocument(event.target.value)}
@@ -235,7 +234,7 @@ export default function CreateFromDialog({ title, tabId, recordId, onClose, onPr
                           <MenuItem key={doc.id} value={String(doc.id)}>{documentLabel(doc)}</MenuItem>
                         ))}
                       </TextField>
-                      <Stack direction="row" alignItems="center" justifyContent="flex-end">
+                      <Stack direction="row" sx={{ alignItems: "center", justifyContent: "flex-end" }}>
                         <Tooltip title="Página anterior"><span>
                           <IconButton size="small" aria-label="Página anterior" disabled={saving || loadingDocuments || page === 1}
                             onClick={() => changePage(page - 1)}><NavigateBeforeIcon /></IconButton>
@@ -266,7 +265,7 @@ export default function CreateFromDialog({ title, tabId, recordId, onClose, onPr
                             {locators.map(locator => <MenuItem key={locator.id} value={String(locator.id)}>{locator.name}</MenuItem>)}
                           </TextField>
                         )}
-                        <Stack direction="row" alignItems="center" justifyContent="space-between">
+                        <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
                           <Typography variant="subtitle2">Líneas disponibles</Typography>
                           <Button size="small" startIcon={<ReplayIcon />} disabled={saving} onClick={refreshLines}>Actualizar</Button>
                         </Stack>
@@ -303,7 +302,7 @@ export default function CreateFromDialog({ title, tabId, recordId, onClose, onPr
                                   <TableCell>{line.item_code}</TableCell>
                                   <TableCell sx={{ minWidth: 180 }}>
                                     {line.product_name}
-                                    {line.description && <Typography variant="caption" display="block" color="text.secondary">{line.description}</Typography>}
+                                    {line.description && <Typography variant="caption" sx={{ display: "block" }} color="text.secondary">{line.description}</Typography>}
                                   </TableCell>
                                   {showAttributes && <TableCell>{line.instance_name}</TableCell>}
                                   <TableCell>{line.uom}</TableCell>
