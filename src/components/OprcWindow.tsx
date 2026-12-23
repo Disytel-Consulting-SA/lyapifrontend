@@ -21,6 +21,7 @@ function today() {
 
 interface Props {
   form: MenuOption;
+  receipt: boolean;
   onClose: () => void;
 }
 
@@ -48,8 +49,7 @@ function AmountField({ row, disabled, onCommit }: {
   );
 }
 
-export default function OprcWindow({ form, onClose }: Props) {
-  const receipt = form.mode === "receipt";
+export default function OprcWindow({ form, receipt, onClose }: Props) {
   const action = receipt ? "Cobrar" : "Pagar";
   const [date, setDate] = useState(today);
   const [allInvoices, setAllInvoices] = useState(true);

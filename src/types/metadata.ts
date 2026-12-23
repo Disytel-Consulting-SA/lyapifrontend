@@ -6,7 +6,7 @@ export interface MenuOption {
   ad_menu_id: number;
   name: string;
   type: "window" | "process" | "report" | "form";
-  mode?: "payment" | "receipt";
+  classname?: string | null;
   read_only?: boolean;
   target_id: number;
 }

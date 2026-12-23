@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Autocomplete, Box, ListItemIcon, ListItemText, TextField } from "@mui/material";
-import { AssessmentOutlined, SettingsOutlined, WindowOutlined, ReceiptLongOutlined } from "@mui/icons-material";
-import { getMenuOptions, getOprcForms } from "../api/libertyaApi";
+import { AssessmentOutlined, SettingsOutlined, WindowOutlined, WebAssetOutlined } from "@mui/icons-material";
+import { getMenuOptions, getFormOptions } from "../api/libertyaApi";
 import type { MenuOption } from "../types/metadata";
 
 interface Props {
@@ -16,7 +16,7 @@ export default function MenuSelector({ value, onChange }: Props) {
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([getMenuOptions(), getOprcForms().catch((error) => {
+    Promise.all([getMenuOptions(), getFormOptions().catch((error) => {
       console.error("Error recuperando formularios", error);
       setFormsError(true);
       return [];
@@ -47,7 +47,7 @@ export default function MenuSelector({ value, onChange }: Props) {
           key={option.ad_menu_id}
         >
           <ListItemIcon sx={{ minWidth: 34 }}>
-            {option.type === "form" ? <ReceiptLongOutlined fontSize="small" /> : option.type === "window" ? <WindowOutlined fontSize="small" /> : option.type === "report" ? <AssessmentOutlined fontSize="small" /> : <SettingsOutlined fontSize="small" />}
+            {option.type === "form" ? <WebAssetOutlined fontSize="small" /> : option.type === "window" ? <WindowOutlined fontSize="small" /> : option.type === "report" ? <AssessmentOutlined fontSize="small" /> : <SettingsOutlined fontSize="small" />}
           </ListItemIcon>
           <ListItemText primary={option.name} />
         </Box>

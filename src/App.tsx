@@ -25,7 +25,7 @@ import {
 
 import MenuSelector from "./components/MenuSelector";
 import ProcessDialog from "./components/ProcessDialog";
-import OprcWindow from "./components/OprcWindow";
+import SpecialFormWindow from "./components/SpecialFormWindow";
 import RoleSelector from "./components/RoleSelector";
 import DynamicTab from "./components/DynamicTab";
 import Login from "./components/Login";
@@ -746,7 +746,7 @@ function App() {
 
 
         {menuOption?.type === "form" && !zoomAddress ? (
-          <OprcWindow key={`${roleId}:${menuOption.target_id}`} form={menuOption} onClose={handleCloseWindow} />
+          <SpecialFormWindow key={`${roleId}:${menuOption.target_id}`} form={menuOption} onClose={handleCloseWindow} />
         ) : windowSchema && selectedTab && (!zoomAddress || zoomTarget) ? (
           <DynamicTab
             key={JSON.stringify([roleId, windowSchema.ad_window_id, selectedTab.ad_tab_id, ancestorScope, zoomTarget?.recordId])}

@@ -1646,11 +1646,16 @@ async function oprcResponse(response: Response): Promise<Response> {
   }
   return response;
 }
-export async function getOprcForms(): Promise<MenuOption[]> {
-  const response = await authenticatedFetch(`${BASE_URL}/v1.0/oprc/forms`, {}, false);
+/** Descubrimiento de formularios del menú, independiente de su implementación web. */
+export async function getFormOptions(): Promise<MenuOption[]> {
+  const response = await authenticatedFetch(`${BASE_URL}/v1.0/forms/options`, {}, false);
   // Sigue funcionando con una versión anterior de la REST API.
   if (response.status === 404) return [];
-  return (await oprcResponse(response)).json();
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.message ?? `Error recuperando formularios: ${response.status}`);
+  }
+  return response.json();
 }
 export async function getOprcPartners(formId: number, search: string): Promise<OprcPartner[]> {
   return (await oprcResponse(await authenticatedFetch(
