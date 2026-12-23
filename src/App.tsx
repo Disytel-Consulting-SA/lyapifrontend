@@ -25,6 +25,7 @@ import {
 
 import MenuSelector from "./components/MenuSelector";
 import ProcessDialog from "./components/ProcessDialog";
+import OprcWindow from "./components/OprcWindow";
 import RoleSelector from "./components/RoleSelector";
 import DynamicTab from "./components/DynamicTab";
 import Login from "./components/Login";
@@ -242,8 +243,8 @@ function App() {
   useEffect(() => {
     document.title = windowSchema
       ? `${windowSchema.name} - Libertya NEXT`
-      : "Libertya NEXT";
-  }, [windowSchema]);
+      : menuOption?.type === "form" ? `${menuOption.name} - Libertya NEXT` : "Libertya NEXT";
+  }, [windowSchema, menuOption]);
 
 
   if (!authenticated) {
@@ -579,6 +580,9 @@ function App() {
                       setMenuProcessMode(option.type);
                       setWindowId("");
                       setMenuProcessId(option.target_id);
+                    } else if (option.type === "form") {
+                      setMenuProcessId(null);
+                      setWindowId("");
                     }
                   }}
                 />
@@ -741,7 +745,9 @@ function App() {
         </Tooltip>
 
 
-        {windowSchema && selectedTab && (!zoomAddress || zoomTarget) ? (
+        {menuOption?.type === "form" && !zoomAddress ? (
+          <OprcWindow key={`${roleId}:${menuOption.target_id}`} form={menuOption} onClose={handleCloseWindow} />
+        ) : windowSchema && selectedTab && (!zoomAddress || zoomTarget) ? (
           <DynamicTab
             key={JSON.stringify([roleId, windowSchema.ad_window_id, selectedTab.ad_tab_id, ancestorScope, zoomTarget?.recordId])}
             windowId={windowSchema.ad_window_id}

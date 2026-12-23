@@ -1607,3 +1607,59 @@ export async function executeCreateFrom(
   }, false);
   return createFromResponse(response, "No se pudo incorporar la selección");
 }
+
+
+export interface OprcPartner {
+  id: number;
+  value: string;
+  name: string;
+}
+export interface OprcSelection {
+  invoice_id: number;
+  schedule_id: number;
+  amount: string | null;
+}
+export interface OprcRow {
+  invoice_id: number;
+  schedule_id: number;
+  document_no: string;
+  date_invoiced: string | null;
+  due_date: string | null;
+  currency_id: number;
+  currency: string;
+  open_amount: number | string | null;
+  open_company_amount: number | string | null;
+  amount: number | string | null;
+  company_amount: number | string | null;
+}
+export interface OprcPreview {
+  currency_id: number;
+  currency: string;
+  total: number | string;
+  rows: OprcRow[];
+}
+
+async function oprcResponse(response: Response): Promise<Response> {
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.message ?? `Error de órdenes/recibos: ${response.status}`);
+  }
+  return response;
+}
+export async function getOprcForms(): Promise<MenuOption[]> {
+  const response = await authenticatedFetch(`${BASE_URL}/v1.0/oprc/forms`, {}, false);
+  // Sigue funcionando con una versión anterior de la REST API.
+  if (response.status === 404) return [];
+  return (await oprcResponse(response)).json();
+}
+export async function getOprcPartners(formId: number, search: string): Promise<OprcPartner[]> {
+  return (await oprcResponse(await authenticatedFetch(
+    `${BASE_URL}/v1.0/oprc/forms/${formId}/partners?search=${encodeURIComponent(search)}`, {}, false))).json();
+}
+export async function previewOprc(formId: number, partnerId: number, date: string,
+  allInvoices: boolean, selections: OprcSelection[]): Promise<OprcPreview> {
+  return (await oprcResponse(await authenticatedFetch(`${BASE_URL}/v1.0/oprc/forms/${formId}/preview`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ partner_id: partnerId, date, all_invoices: allInvoices, selections })
+  }, false))).json();
+}
