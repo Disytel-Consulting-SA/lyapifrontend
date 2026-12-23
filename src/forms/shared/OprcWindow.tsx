@@ -6,9 +6,9 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import RefreshIcon from "@mui/icons-material/Refresh";
-import { getOprcPartners, previewOprc } from "../api/libertyaApi";
-import type { OprcPartner, OprcPreview, OprcRow, OprcSelection } from "../api/libertyaApi";
-import type { MenuOption } from "../types/metadata";
+import { getOprcPartners, previewOprc } from "../../api/libertyaApi";
+import type { OprcPartner, OprcPreview, OprcRow, OprcSelection } from "../../api/libertyaApi";
+import type { FormProps } from "../types";
 
 const rowKey = (row: OprcRow) => `${row.invoice_id}:${row.schedule_id}`;
 const money = (value: number | string | null | undefined) =>
@@ -19,10 +19,8 @@ function today() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-interface Props {
-  form: MenuOption;
+interface Props extends FormProps {
   receipt: boolean;
-  onClose: () => void;
 }
 
 function AmountField({ row, disabled, onCommit }: {
