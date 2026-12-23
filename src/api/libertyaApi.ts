@@ -1661,7 +1661,7 @@ export interface OprcRow {
   amount: number | string | null;
   company_amount: number | string | null;
 }
-export type OprcPaymentType = "cash" | "transfer" | "credit" | "advance";
+export type OprcPaymentType = "cash" | "transfer" | "credit" | "advance" | "check" | "third_party_check";
 export interface OprcPaymentMedium {
   type: OprcPaymentType;
   account_id?: number;
@@ -1671,6 +1671,12 @@ export interface OprcPaymentMedium {
   amount: string;
   reference?: string;
   date?: string;
+  due_date?: string;
+  payee?: string;
+  bank_name?: string;
+  bank_id?: number;
+  drawer_tax_id?: string;
+  description?: string;
 }
 export interface OprcOption {
   id: number;
@@ -1678,6 +1684,22 @@ export interface OprcOption {
 }
 export interface OprcCreditSource extends OprcOption {
   available: number | string;
+}
+export interface OprcCheckAccount extends OprcOption {
+  next_number?: number;
+  manual_number?: boolean;
+  start_number?: number;
+  end_number?: number;
+}
+export interface OprcCheckMedium extends OprcOption {
+  normalized_bank: boolean;
+  mandatory_bank: boolean;
+  bank_id?: number;
+  bank_name?: string | null;
+  check_deadline?: string;
+}
+export interface OprcThirdPartyCheck extends OprcCreditSource {
+  account_id: number;
 }
 export interface OprcPaymentOptions {
   available_types?: OprcPaymentType[];
@@ -1690,6 +1712,10 @@ export interface OprcPaymentOptions {
   credit_sources?: OprcCreditSource[];
   advance_payment_sources?: OprcCreditSource[];
   advance_cash_sources?: OprcCreditSource[];
+  check_accounts?: OprcCheckAccount[];
+  check_banks?: OprcOption[];
+  check_media?: OprcCheckMedium[];
+  third_party_check_sources?: OprcThirdPartyCheck[];
 }
 export interface OprcPreview {
   currency_id: number;

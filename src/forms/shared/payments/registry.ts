@@ -2,6 +2,8 @@ import CashEditor from "./CashEditor";
 import TransferEditor from "./TransferEditor";
 import CreditNoteEditor from "./CreditNoteEditor";
 import AdvancePaymentEditor from "./AdvancePaymentEditor";
+import CheckEditor from "./CheckEditor";
+import ThirdPartyCheckEditor from "./ThirdPartyCheckEditor";
 import type { PaymentEditorDefinition } from "./types";
 import type { OprcPaymentOptions, OprcPaymentType } from "../../../api/libertyaApi";
 
@@ -21,6 +23,12 @@ export const paymentEditors: Record<OprcPaymentType, PaymentEditorDefinition> = 
       const source = i.source_kind === "cash" ? o.advance_cash_sources : o.advance_payment_sources;
       return source?.find(a => a.id === i.source_id)?.name ?? i.source_id ?? "—";
     } },
+  check: { type: "check", label: "Cheque o talón", Editor: CheckEditor,
+    configured: o => o.check_media ?? [],
+    sourceLabel: (o, i) => o.check_accounts?.find(a => a.id === i.account_id)?.name ?? i.account_id ?? "—" },
+  third_party_check: { type: "third_party_check", label: "Cheque de tercero", Editor: ThirdPartyCheckEditor,
+    configured: () => [],
+    sourceLabel: (o, i) => o.third_party_check_sources?.find(a => a.id === i.source_id)?.name ?? i.source_id ?? "—" },
 };
 export function availableEditors(options: OprcPaymentOptions, receipt: boolean) {
   // Un backend anterior sólo implementaba efectivo y transferencia.

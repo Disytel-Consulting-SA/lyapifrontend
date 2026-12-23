@@ -24,14 +24,14 @@ export function usePaymentFields(props: EditorProps, configured: OprcOption[]) {
   return { medium, setMedium, amount, setAmount, normalized, valid,
     paymentMediumId: props.receipt && medium !== "" ? medium : undefined };
 }
-export function PaymentFields({ props, fields, configured, valid, onSubmit, maximum }: {
+export function PaymentFields({ props, fields, configured, valid, onSubmit, maximum, showMedium = true }: {
   props: EditorProps; fields: ReturnType<typeof usePaymentFields>; configured: OprcOption[];
-  valid: boolean; onSubmit: () => Promise<boolean>; maximum?: number | string;
+  valid: boolean; onSubmit: () => Promise<boolean>; maximum?: number | string; showMedium?: boolean;
 }) {
   const balance = Number(props.balance ?? 0) + Number(props.initial?.amount ?? 0);
   const suggested = Math.min(balance, maximum == null ? balance : Number(maximum));
   return <>
-    {props.receipt && <OptionField label="Medio de cobro" value={fields.medium} options={configured}
+    {props.receipt && showMedium && <OptionField label="Medio de cobro" value={fields.medium} options={configured}
       disabled={props.busy} onChange={fields.setMedium} />}
     <TextField size="small" label={`Importe ${props.currency}`} value={fields.amount} disabled={props.busy}
       onChange={e => fields.setAmount(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} />

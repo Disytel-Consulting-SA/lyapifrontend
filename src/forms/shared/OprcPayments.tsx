@@ -55,7 +55,7 @@ export default function OprcPayments({ receipt, date, result, media, busy, onCha
               <TableCell>{definition.label}</TableCell>
               <TableCell>{definition.sourceLabel(options, item)}</TableCell>
               {receipt && <TableCell>{definition.configured(options).find(m => m.id === item.payment_medium_id)?.name ?? "—"}</TableCell>}
-              <TableCell>{item.reference ?? "—"}{item.date && <> · {item.date.split("-").reverse().join("/")}</>}</TableCell>
+              <TableCell>{item.reference ?? (item.type === "check" && !receipt ? "Automático" : "—")}{item.date && <> · {item.date.split("-").reverse().join("/")}</>}{item.due_date && <> · Vto. {item.due_date.split("-").reverse().join("/")}</>}</TableCell>
               <TableCell align="right">{money(item.amount)}</TableCell>
               <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                 <Tooltip title="Editar medio"><span><IconButton size="small" aria-label="Editar medio" disabled={busy || editing !== null || !editors.some(e => e.type === item.type)}
