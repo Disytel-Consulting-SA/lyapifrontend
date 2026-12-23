@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Box, Button, IconButton, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography } from "@mui/material";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import DeleteIcon from "@mui/icons-material/Delete";
 import type { OprcPaymentMedium, OprcPreview } from "../../api/libertyaApi";
 
 const money = (value: number | string | undefined) => Number(value ?? 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 8 });
@@ -75,7 +75,7 @@ export default function OprcPayments({ receipt, date, result, media, busy, onCha
             {receipt && <TableCell>{(item.type === "cash" ? options.cash_media : options.transfer_media).find(m => m.id === item.payment_medium_id)?.name}</TableCell>}
             <TableCell>{item.reference ?? "—"}{item.date && <> · {item.date.split("-").reverse().join("/")}</>}</TableCell>
             <TableCell align="right">{money(item.amount)}</TableCell>
-            <TableCell align="right"><Tooltip title="Quitar medio"><span><IconButton size="small" disabled={busy} onClick={() => void onChange(media.filter((_, i) => i !== index))}><DeleteOutlineIcon /></IconButton></span></Tooltip></TableCell>
+            <TableCell align="right"><Tooltip title="Quitar medio"><span><IconButton size="small" disabled={busy} onClick={() => void onChange(media.filter((_, i) => i !== index))}><DeleteIcon /></IconButton></span></Tooltip></TableCell>
           </TableRow>)}
           {!media.length && <TableRow><TableCell colSpan={receipt ? 6 : 5} align="center" sx={{ py: 4, color: "text.secondary" }}>Sin medios de pago agregados.</TableCell></TableRow>}
         </TableBody>
