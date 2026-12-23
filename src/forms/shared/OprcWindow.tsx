@@ -30,7 +30,7 @@ function AmountField({ row, disabled, onCommit }: {
   useEffect(() => setValue(String(row.amount ?? 0)), [row, disabled]);
   return (
     <TextField size="small" value={value} disabled={disabled}
-      inputProps={{ inputMode: "decimal", "aria-label": `Importe ${row.document_no}` }}
+      slotProps={{ htmlInput: { inputMode: "decimal", "aria-label": `Importe ${row.document_no}` } }}
       sx={{ width: 125 }}
       onChange={e => setValue(e.target.value)}
       onBlur={() => {
@@ -132,7 +132,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           renderInput={params => <TextField {...params} label={receipt ? "Cliente" : "Proveedor"} error={!!partnerError} helperText={partnerError} />}
         />
         <TextField type="date" label="Fecha" value={date} onChange={e => setDate(e.target.value)}
-          InputLabelProps={{ shrink: true }} />
+          slotProps={{ inputLabel: { shrink: true } }} />
         <FormControlLabel control={<Checkbox checked={allInvoices} onChange={e => setAllInvoices(e.target.checked)} />}
           label="Todos los vencimientos" />
         <Tooltip title="Actualizar comprobantes"><span><IconButton disabled={!partner || !date || busy}
@@ -150,7 +150,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
               <Checkbox checked={rows.length > 0 && checked === rows.length}
                 indeterminate={checked > 0 && checked < rows.length}
                 disabled={!rows.length || busy}
-                inputProps={{ "aria-label": "Seleccionar todos los comprobantes" }}
+                slotProps={{ input: { "aria-label": "Seleccionar todos los comprobantes" } }}
                 onChange={(_, selected) => void load(selected ? rows.map(r => ({
                   invoice_id: r.invoice_id, schedule_id: r.schedule_id, amount: null
                 })) : [])} />
@@ -165,7 +165,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
             {rows.map(row => <TableRow key={rowKey(row)} selected={positive(row.amount)} hover>
               <TableCell padding="checkbox"><Checkbox checked={positive(row.amount)} disabled={busy}
                 onChange={(_, selected) => changeRow(row, null, selected)} /></TableCell>
-              <TableCell>{row.document_no}{row.schedule_id > 0 && <Typography variant="caption" display="block">Cuota {row.schedule_id}</Typography>}</TableCell>
+              <TableCell>{row.document_no}{row.schedule_id > 0 && <Typography variant="caption" sx={{ display: "block" }}>Cuota {row.schedule_id}</Typography>}</TableCell>
               <TableCell>{row.date_invoiced ?? "—"}</TableCell><TableCell>{row.due_date ?? "—"}</TableCell>
               <TableCell>{row.currency}</TableCell><TableCell align="right">{money(row.open_amount)}</TableCell>
               <TableCell align="right">{money(row.open_company_amount)}</TableCell>
