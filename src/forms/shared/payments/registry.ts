@@ -4,6 +4,7 @@ import CreditNoteEditor from "./CreditNoteEditor";
 import AdvancePaymentEditor from "./AdvancePaymentEditor";
 import CheckEditor from "./CheckEditor";
 import ThirdPartyCheckEditor from "./ThirdPartyCheckEditor";
+import CreditCardEditor from "./CreditCardEditor";
 import type { PaymentEditorDefinition } from "./types";
 import type { OprcPaymentOptions, OprcPaymentType } from "../../../api/libertyaApi";
 
@@ -26,6 +27,13 @@ export const paymentEditors: Record<OprcPaymentType, PaymentEditorDefinition> = 
   check: { type: "check", label: "Cheque o talón", Editor: CheckEditor,
     configured: o => o.check_media ?? [],
     sourceLabel: (o, i) => o.check_accounts?.find(a => a.id === i.account_id)?.name ?? i.account_id ?? "—" },
+  card: { type: "card", label: "Tarjeta de crédito", Editor: CreditCardEditor,
+    configured: o => o.card_media ?? [],
+    sourceLabel: (o, i) => {
+      const medium = o.card_media?.find(m => m.id === i.payment_medium_id);
+      const plan = medium?.plans.find(p => p.id === i.plan_id);
+      return medium && plan ? `${medium.financial_entity_name} — ${plan.name}` : i.plan_id ?? "—";
+    } },
   third_party_check: { type: "third_party_check", label: "Cheque de tercero", Editor: ThirdPartyCheckEditor,
     configured: () => [],
     sourceLabel: (o, i) => o.third_party_check_sources?.find(a => a.id === i.source_id)?.name ?? i.source_id ?? "—" },
@@ -33,6 +41,6 @@ export const paymentEditors: Record<OprcPaymentType, PaymentEditorDefinition> = 
 export function availableEditors(options: OprcPaymentOptions, receipt: boolean) {
   // Un backend anterior sólo implementaba efectivo y transferencia.
   const types = options.available_types ?? ["cash", "transfer"];
-  return Object.values(paymentEditors).filter(e => types.includes(e.type) &&
+  return Object.values(paymentEditors).filter(e => types.includes(e.type) && (receipt || e.type !== "card") &&
     (!receipt || e.configured(options).length > 0));
 }

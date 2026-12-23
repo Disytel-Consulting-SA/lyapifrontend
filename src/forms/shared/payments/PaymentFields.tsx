@@ -24,9 +24,9 @@ export function usePaymentFields(props: EditorProps, configured: OprcOption[]) {
   return { medium, setMedium, amount, setAmount, normalized, valid,
     paymentMediumId: props.receipt && medium !== "" ? medium : undefined };
 }
-export function PaymentFields({ props, fields, configured, valid, onSubmit, maximum, showMedium = true }: {
+export function PaymentFields({ props, fields, configured, valid, onSubmit, maximum, showMedium = true, showUseBalance = true }: {
   props: EditorProps; fields: ReturnType<typeof usePaymentFields>; configured: OprcOption[];
-  valid: boolean; onSubmit: () => Promise<boolean>; maximum?: number | string; showMedium?: boolean;
+  valid: boolean; onSubmit: () => Promise<boolean>; maximum?: number | string; showMedium?: boolean; showUseBalance?: boolean;
 }) {
   const balance = Number(props.balance ?? 0) + Number(props.initial?.amount ?? 0);
   const suggested = Math.min(balance, maximum == null ? balance : Number(maximum));
@@ -36,8 +36,8 @@ export function PaymentFields({ props, fields, configured, valid, onSubmit, maxi
     <TextField size="small" label={`Importe ${props.currency}`} value={fields.amount} disabled={props.busy}
       onChange={e => fields.setAmount(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} />
     <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-      <Button onClick={() => fields.setAmount(String(Number(suggested.toFixed(8))))}
-        disabled={props.busy || suggested <= 0 || !Number.isFinite(suggested)}>Usar saldo</Button>
+      {showUseBalance && <Button onClick={() => fields.setAmount(String(Number(suggested.toFixed(8))))}
+        disabled={props.busy || suggested <= 0 || !Number.isFinite(suggested)}>Usar saldo</Button>}
       <Button variant="contained" disabled={props.busy || !valid || !fields.valid}
         onClick={() => void onSubmit()}>{props.initial ? "Guardar" : "Agregar"}</Button>
       {props.onCancel && <Button disabled={props.busy} onClick={props.onCancel}>Cancelar</Button>}

@@ -1661,7 +1661,7 @@ export interface OprcRow {
   amount: number | string | null;
   company_amount: number | string | null;
 }
-export type OprcPaymentType = "cash" | "transfer" | "credit" | "advance" | "check" | "third_party_check";
+export type OprcPaymentType = "cash" | "transfer" | "credit" | "advance" | "check" | "third_party_check" | "card";
 export interface OprcPaymentMedium {
   type: OprcPaymentType;
   account_id?: number;
@@ -1676,6 +1676,10 @@ export interface OprcPaymentMedium {
   bank_name?: string;
   bank_id?: number;
   drawer_tax_id?: string;
+  plan_id?: number;
+  card_bank_code?: string;
+  card_last4?: string;
+  coupon_batch?: string;
   description?: string;
 }
 export interface OprcOption {
@@ -1701,6 +1705,16 @@ export interface OprcCheckMedium extends OprcOption {
 export interface OprcThirdPartyCheck extends OprcCreditSource {
   account_id: number;
 }
+export interface OprcCardPlan extends OprcOption {
+  installments: number;
+  has_discount: boolean;
+}
+export interface OprcCardMedium extends OprcOption {
+  financial_entity_id: number;
+  financial_entity_name: string;
+  bank_code?: string | null;
+  plans: OprcCardPlan[];
+}
 export interface OprcPaymentOptions {
   available_types?: OprcPaymentType[];
   cash_accounts: OprcOption[];
@@ -1716,6 +1730,8 @@ export interface OprcPaymentOptions {
   check_banks?: OprcOption[];
   check_media?: OprcCheckMedium[];
   third_party_check_sources?: OprcThirdPartyCheck[];
+  card_media?: OprcCardMedium[];
+  card_banks?: { value: string; name: string }[];
 }
 export interface OprcPreview {
   currency_id: number;
