@@ -1661,19 +1661,35 @@ export interface OprcRow {
   amount: number | string | null;
   company_amount: number | string | null;
 }
+export type OprcPaymentType = "cash" | "transfer" | "credit" | "advance";
 export interface OprcPaymentMedium {
-  type: "cash" | "transfer";
-  account_id: number;
+  type: OprcPaymentType;
+  account_id?: number;
+  source_id?: number;
+  source_kind?: "payment" | "cash";
   payment_medium_id?: number;
   amount: string;
   reference?: string;
   date?: string;
 }
+export interface OprcOption {
+  id: number;
+  name: string;
+}
+export interface OprcCreditSource extends OprcOption {
+  available: number | string;
+}
 export interface OprcPaymentOptions {
-  cash_accounts: { id: number; name: string }[];
-  bank_accounts: { id: number; name: string }[];
-  cash_media: { id: number; name: string }[];
-  transfer_media: { id: number; name: string }[];
+  available_types?: OprcPaymentType[];
+  cash_accounts: OprcOption[];
+  bank_accounts: OprcOption[];
+  cash_media: OprcOption[];
+  transfer_media: OprcOption[];
+  credit_media?: OprcOption[];
+  advance_media?: OprcOption[];
+  credit_sources?: OprcCreditSource[];
+  advance_payment_sources?: OprcCreditSource[];
+  advance_cash_sources?: OprcCreditSource[];
 }
 export interface OprcPreview {
   currency_id: number;
