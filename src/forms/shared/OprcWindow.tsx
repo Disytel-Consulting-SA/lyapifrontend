@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Alert, Autocomplete, Box, Button, Checkbox, CircularProgress,
-  FormControlLabel, IconButton, Paper, Table, TableBody, TableCell,
+  FormControlLabel, IconButton, MenuItem, Paper, Radio, RadioGroup, Tab, Tabs, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, TextField, Typography, Tooltip
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import RefreshIcon from "@mui/icons-material/Refresh";
-import { getOprcPartners, previewOprc } from "../../api/libertyaApi";
-import type { OprcPartner, OprcPreview, OprcRow, OprcSelection } from "../../api/libertyaApi";
+import { getOprcOptions, getOprcPartners, previewOprc } from "../../api/libertyaApi";
+import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection } from "../../api/libertyaApi";
+import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
 
 const rowKey = (row: OprcRow) => `${row.invoice_id}:${row.schedule_id}`;
 const money = (value: number | string | null | undefined) =>
   value == null ? "—" : Number(value).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 8 });
 const positive = (value: number | string | null) => Number(value ?? 0) > 0;
+const selectedRow = (row: OprcRow) => positive(row.amount) || positive(row.company_amount);
+const formatDate = (date: string | null) => date ? date.split("-").reverse().join("/") : "—";
 function today() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -23,24 +26,24 @@ interface Props extends FormProps {
   receipt: boolean;
 }
 
-function AmountField({ row, disabled, onCommit }: {
-  row: OprcRow; disabled: boolean; onCommit: (amount: string) => void;
+function AmountField({ amount, label, disabled, onCommit }: {
+  amount: number | string | null; label: string; disabled: boolean; onCommit: (amount: string) => void;
 }) {
-  const [value, setValue] = useState(String(row.amount ?? 0));
-  useEffect(() => setValue(String(row.amount ?? 0)), [row, disabled]);
+  const [value, setValue] = useState(String(amount ?? 0));
+  useEffect(() => setValue(String(amount ?? 0)), [amount, disabled]);
   return (
     <TextField size="small" value={value} disabled={disabled}
-      slotProps={{ htmlInput: { inputMode: "decimal", "aria-label": `Importe ${row.document_no}` } }}
-      sx={{ width: 125 }}
+      slotProps={{ htmlInput: { inputMode: "decimal", "aria-label": label } }}
+      sx={{ width: 120 }}
       onChange={e => setValue(e.target.value)}
       onBlur={() => {
         const normalized = value.trim().replace(",", ".");
         if (!/^\d+(\.\d{1,8})?$/.test(normalized) || !Number.isFinite(Number(normalized))) {
-          setValue(String(row.amount ?? 0));
+          setValue(String(amount ?? 0));
           return;
         }
-        if (Number(normalized) !== Number(row.amount ?? 0)) onCommit(normalized);
-        else setValue(String(row.amount ?? 0));
+        if (Number(normalized) !== Number(amount ?? 0)) onCommit(normalized);
+        else setValue(String(amount ?? 0));
       }}
       onKeyDown={e => { if (e.key === "Enter") e.currentTarget.querySelector("input")?.blur(); }}
     />
@@ -49,8 +52,19 @@ function AmountField({ row, disabled, onCommit }: {
 
 export default function OprcWindow({ form, receipt, onClose }: Props) {
   const action = receipt ? "Cobrar" : "Pagar";
+  const session = getSessionContext();
+  const [orgId, setOrgId] = useState<number | undefined>(session?.orgId);
+  const [options, setOptions] = useState<OprcOptions | null>(null);
+  const [optionsLoading, setOptionsLoading] = useState(true);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [docType, setDocType] = useState<number | "">("");
+  const [paymentRule, setPaymentRule] = useState("");
+  const [description, setDescription] = useState("");
   const [date, setDate] = useState(today);
+  const [dueDate, setDueDate] = useState(today);
   const [allInvoices, setAllInvoices] = useState(true);
+  const [advance, setAdvance] = useState(false);
+  const [advanceAmount, setAdvanceAmount] = useState("0");
   const [partner, setPartner] = useState<OprcPartner | null>(null);
   const [search, setSearch] = useState("");
   const [partners, setPartners] = useState<OprcPartner[]>([]);
@@ -61,6 +75,25 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
   const selections = useRef<OprcSelection[]>([]);
+  const effectiveOrg = orgId ?? options?.org_id;
+  const optionsReady = !!options && options.org_id === effectiveOrg && !optionsLoading && !optionsError;
+  const cutoff = options?.independent_due_date ? dueDate : date;
+  const currency = result?.currency ?? options?.currency;
+
+  useEffect(() => {
+    let cancelled = false;
+    setOptionsLoading(true);
+    setOptionsError(null);
+    getOprcOptions(form.target_id, orgId).then(data => {
+      if (cancelled) return;
+      setOptions(data);
+      setDocType(data.default_document_type_id ?? "");
+      setPaymentRule(data.default_payment_rule);
+    }).catch(e => {
+      if (!cancelled) setOptionsError(e instanceof Error ? e.message : String(e));
+    }).finally(() => { if (!cancelled) setOptionsLoading(false); });
+    return () => { cancelled = true; };
+  }, [form.target_id, orgId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,15 +113,24 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     const id = ++generation.current;
     setError(null);
     if (reset) { setResult(null); selections.current = []; }
-    if (!partner || !date) { setBusy(false); return; }
+    if (!partner || !date || !optionsReady || (!advance && !allInvoices && !cutoff)) {
+      setBusy(false);
+      return;
+    }
     setBusy(true);
     try {
-      const data = await previewOprc(form.target_id, partner.id, date, allInvoices, next);
+      const data = await previewOprc(form.target_id, partner.id, date, advance || allInvoices, advance ? [] : next, {
+        org_id: effectiveOrg,
+        document_type_id: docType === "" ? undefined : docType,
+        description,
+        payment_rule: paymentRule,
+        due_date: advance || allInvoices ? date : cutoff,
+        advance, advance_amount: advance ? advanceAmount : undefined,
+      });
       if (generation.current !== id) return;
       setResult(data);
-      // Conservar el modo de selección original (total/importe) si CORE la aceptó.
       selections.current = next.filter(s => data.rows.some(r =>
-        r.invoice_id === s.invoice_id && r.schedule_id === s.schedule_id && positive(r.amount)));
+        r.invoice_id === s.invoice_id && r.schedule_id === s.schedule_id && selectedRow(r)));
     } catch (e) {
       if (generation.current === id) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -99,16 +141,16 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   useEffect(() => {
     void load([], true);
     return () => { generation.current++; };
-    // Los cambios de cabecera invalidan la selección anterior.
+    // La descripción es un dato de cabecera: su edición no requiere recalcular los comprobantes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.target_id, partner?.id, date, allInvoices]);
+  }, [form.target_id, partner?.id, date, allInvoices, cutoff, effectiveOrg, optionsReady, paymentRule, docType, advance, advanceAmount]);
 
   const rows = result?.rows ?? [];
-  const checked = rows.filter(r => positive(r.amount)).length;
-  function changeRow(row: OprcRow, amount: string | null, selected = true) {
+  const checked = rows.filter(selectedRow).length;
+  function changeRow(row: OprcRow, amount: string | null, selected = true, companyCurrency = false) {
     const next = selections.current.filter(s => s.invoice_id !== row.invoice_id || s.schedule_id !== row.schedule_id);
     if (selected && (amount === null || Number(amount) > 0))
-      next.push({ invoice_id: row.invoice_id, schedule_id: row.schedule_id, amount });
+      next.push({ invoice_id: row.invoice_id, schedule_id: row.schedule_id, amount, company_currency: companyCurrency });
     void load(next);
   }
 
@@ -118,71 +160,123 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         <Typography variant="h6" sx={{ flex: 1 }}>{form.name}</Typography>
         <Tooltip title="Cerrar"><IconButton onClick={onClose}><CloseIcon /></IconButton></Tooltip>
       </Box>
-      <Box sx={{ p: 2, display: "flex", gap: 2, flexWrap: "wrap", alignItems: "center" }}>
-        <Autocomplete
-          sx={{ flex: "1 1 280px", minWidth: 0 }}
-          options={partners}
-          value={partner}
-          loading={partnerLoading}
-          filterOptions={items => items}
+      <Box sx={{ p: 2, display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2,minmax(0,1fr))" },
+        flexShrink: 0, maxHeight: { xs: "46vh", md: "none" }, overflowY: "auto" }}>
+        <TextField size="small" label="Compañía" value={session?.clientName ?? ""} slotProps={{ htmlInput: { readOnly: true }, inputLabel: { shrink: true } }} />
+        <TextField size="small" select label="Organización" value={effectiveOrg ?? ""} disabled={optionsLoading || !options}
+          onChange={e => setOrgId(Number(e.target.value))}>
+          {options?.organizations.map(org => <MenuItem key={org.id} value={org.id}>{org.name}</MenuItem>)}
+        </TextField>
+        <Autocomplete size="small" options={partners} value={partner} loading={partnerLoading} filterOptions={items => items}
           getOptionLabel={item => `${item.value} — ${item.name}`}
           isOptionEqualToValue={(a, b) => a.id === b.id}
           onInputChange={(_, text, reason) => { if (reason === "input" || reason === "clear") setSearch(text); }}
           onChange={(_, item) => setPartner(item)}
           renderInput={params => <TextField {...params} label={receipt ? "Cliente" : "Proveedor"} error={!!partnerError} helperText={partnerError} />}
         />
-        <TextField type="date" label="Fecha" value={date} onChange={e => setDate(e.target.value)}
-          slotProps={{ inputLabel: { shrink: true } }} />
-        <FormControlLabel control={<Checkbox checked={allInvoices} onChange={e => setAllInvoices(e.target.checked)} />}
-          label="Todos los vencimientos" />
-        <Tooltip title="Actualizar comprobantes"><span><IconButton disabled={!partner || !date || busy}
+        <TextField size="small" label="Nro. documento" value="Pendiente de asignación" slotProps={{ htmlInput: { readOnly: true } }} />
+        <TextField size="small" type="date" label={receipt ? "Fecha del recibo" : "Fecha de la O/P"} value={date}
+          onChange={e => setDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+        <TextField size="small" select label="Tipo de documento" value={docType} disabled={!optionsReady}
+          onChange={e => setDocType(e.target.value === "" ? "" : Number(e.target.value))}
+          slotProps={{ inputLabel: { shrink: true } }}>
+          <MenuItem value="">Seleccione tipo de documento</MenuItem>
+          {options?.document_types.map(type => <MenuItem key={type.id} value={type.id}>{type.name}</MenuItem>)}
+        </TextField>
+        <TextField size="small" label="Descripción" value={description}
+          onChange={e => setDescription(e.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />
+        <TextField size="small" select label="Condición de pago" value={paymentRule} disabled={!optionsReady}
+          onChange={e => setPaymentRule(e.target.value)}>
+          {options?.payment_rules.map(rule => <MenuItem key={rule.value} value={rule.value}>{rule.name}</MenuItem>)}
+        </TextField>
+      </Box>
+      {optionsError && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{optionsError}</Alert>}
+      {error && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{error}</Alert>}
+      <Tabs value={0} sx={{ px: 2, minHeight: 40, borderBottom: 1, borderColor: "divider" }}>
+        <Tab label="Selección de pago" sx={{ minHeight: 40 }} />
+        <Tab label="Medios de pago" disabled sx={{ minHeight: 40 }} />
+      </Tabs>
+      <Box sx={{ px: 2, py: 0.5, display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
+        <RadioGroup row value={advance ? "advance" : "normal"} onChange={(_, value) => setAdvance(value === "advance")}>
+          <FormControlLabel value="normal" control={<Radio size="small" />} label={receipt ? "Cobro normal" : "Pago normal"} />
+          <FormControlLabel value="advance" control={<Radio size="small" />} label={receipt ? "Cobro adelantado" : "Pago adelantado"} />
+        </RadioGroup>
+        <Box sx={{ flex: 1 }} />
+        {(busy || optionsLoading) && <CircularProgress size={18} />}
+        {!advance && <FormControlLabel
+          control={<Checkbox checked={rows.length > 0 && checked === rows.length}
+            indeterminate={checked > 0 && checked < rows.length} disabled={!rows.length || busy}
+            onChange={(_, selected) => void load(selected ? rows.map(r => ({
+              invoice_id: r.invoice_id, schedule_id: r.schedule_id, amount: null
+            })) : [])} />}
+          label={receipt ? "Cobrar todo" : "Pagar todo"} />}
+        <Tooltip title="Actualizar comprobantes"><span><IconButton disabled={!partner || !date || busy || !optionsReady}
           onClick={() => void load([], true)}><RefreshIcon /></IconButton></span></Tooltip>
       </Box>
-      {error && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{error}</Alert>}
-      <Box sx={{ px: 2, pb: 1, display: "flex", alignItems: "center", gap: 1 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Comprobantes pendientes</Typography>
-        {busy && <CircularProgress size={18} />}
-      </Box>
-      <TableContainer sx={{ flex: 1, minHeight: 0 }}>
-        <Table stickyHeader size="small">
-          <TableHead><TableRow>
-            <TableCell padding="checkbox">
-              <Checkbox checked={rows.length > 0 && checked === rows.length}
-                indeterminate={checked > 0 && checked < rows.length}
-                disabled={!rows.length || busy}
-                slotProps={{ input: { "aria-label": "Seleccionar todos los comprobantes" } }}
-                onChange={(_, selected) => void load(selected ? rows.map(r => ({
-                  invoice_id: r.invoice_id, schedule_id: r.schedule_id, amount: null
-                })) : [])} />
-            </TableCell>
-            <TableCell>Comprobante</TableCell><TableCell>Fecha</TableCell><TableCell>Vencimiento</TableCell>
-            <TableCell>Moneda</TableCell><TableCell align="right">Pendiente</TableCell>
-            <TableCell align="right">Pendiente {result?.currency}</TableCell>
-            <TableCell align="right">A {action.toLowerCase()}</TableCell>
-            <TableCell align="right">A {action.toLowerCase()} {result?.currency}</TableCell>
-          </TableRow></TableHead>
-          <TableBody>
-            {rows.map(row => <TableRow key={rowKey(row)} selected={positive(row.amount)} hover>
-              <TableCell padding="checkbox"><Checkbox checked={positive(row.amount)} disabled={busy}
-                onChange={(_, selected) => changeRow(row, null, selected)} /></TableCell>
-              <TableCell>{row.document_no}{row.schedule_id > 0 && <Typography variant="caption" sx={{ display: "block" }}>Cuota {row.schedule_id}</Typography>}</TableCell>
-              <TableCell>{row.date_invoiced ?? "—"}</TableCell><TableCell>{row.due_date ?? "—"}</TableCell>
-              <TableCell>{row.currency}</TableCell><TableCell align="right">{money(row.open_amount)}</TableCell>
-              <TableCell align="right">{money(row.open_company_amount)}</TableCell>
-              <TableCell align="right"><AmountField row={row} disabled={busy} onCommit={amount => changeRow(row, amount)} /></TableCell>
-              <TableCell align="right">{money(row.company_amount)}</TableCell>
-            </TableRow>)}
-            {!rows.length && <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: "text.secondary" }}>
-              {!partner ? "Seleccione una entidad comercial para consultar sus comprobantes." :
-                busy ? "Recuperando comprobantes…" : error ? "No se pudo recuperar la consulta." : "No hay comprobantes pendientes."}
-            </TableCell></TableRow>}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <Box sx={{ p: 2, borderTop: 1, borderColor: "divider", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 }}>
-        <Typography color="text.secondary">{checked} de {rows.length} comprobantes seleccionados</Typography>
+      {advance ? (
+        <Box sx={{ flex: 1, minHeight: 0, p: 2, display: "flex", alignItems: "flex-start", gap: 2 }}>
+          <Typography sx={{ pt: 1 }}>Importe adelantado {currency}</Typography>
+          <AmountField amount={advanceAmount} label="Importe adelantado" disabled={busy}
+            onCommit={setAdvanceAmount} />
+        </Box>
+      ) : (
+        <TableContainer sx={{ flex: 1, minHeight: 0 }}>
+          <Table stickyHeader size="small" sx={{ whiteSpace: "nowrap" }}>
+            <TableHead><TableRow>
+              <TableCell padding="checkbox" />
+              <TableCell>Organización</TableCell><TableCell>Comprobante</TableCell><TableCell>Fecha</TableCell><TableCell>Vencimiento</TableCell>
+              <TableCell>Moneda</TableCell><TableCell align="right">Total</TableCell><TableCell align="right">Pendiente</TableCell>
+              <TableCell align="right">Total {currency}</TableCell><TableCell align="right">Pendiente {currency}</TableCell>
+              {receipt ? <>
+                <TableCell align="right">Desc./Rec. {currency}</TableCell>
+                <TableCell align="right">Total fecha factura {currency}</TableCell>
+                <TableCell align="right">Pend. fecha factura {currency}</TableCell>
+              </> : <TableCell align="right">Pend. c/desc. {currency}</TableCell>}
+              <TableCell align="right">A {action.toLowerCase()}</TableCell>
+              <TableCell align="right">A {action.toLowerCase()} {currency}</TableCell>
+            </TableRow></TableHead>
+            <TableBody>
+              {rows.map(row => <TableRow key={rowKey(row)} selected={selectedRow(row)} hover>
+                <TableCell padding="checkbox"><Checkbox checked={selectedRow(row)} disabled={busy}
+                  onChange={(_, selected) => changeRow(row, null, selected)} /></TableCell>
+                <TableCell>{row.organization ?? "—"}</TableCell>
+                <TableCell>{row.document_no}{row.schedule_id > 0 && <Typography variant="caption" sx={{ display: "block" }}>Cuota {row.schedule_id}</Typography>}</TableCell>
+                <TableCell>{formatDate(row.date_invoiced)}</TableCell><TableCell>{formatDate(row.due_date)}</TableCell>
+                <TableCell>{row.currency}</TableCell><TableCell align="right">{money(row.total_amount)}</TableCell>
+                <TableCell align="right">{money(row.open_amount)}</TableCell>
+                <TableCell align="right">{money(row.total_company_amount)}</TableCell>
+                <TableCell align="right">{money(row.open_company_amount)}</TableCell>
+                {receipt ? <>
+                  <TableCell align="right">{money(row.discount_company_amount)}</TableCell>
+                  <TableCell align="right">{money(row.total_company_at_invoice)}</TableCell>
+                  <TableCell align="right">{money(row.open_company_at_invoice)}</TableCell>
+                </> : <TableCell align="right">{money(row.open_discount_company_amount)}</TableCell>}
+                <TableCell align="right"><AmountField amount={row.amount} label={`Importe ${row.document_no}`} disabled={busy}
+                  onCommit={amount => changeRow(row, amount)} /></TableCell>
+                <TableCell align="right"><AmountField amount={row.company_amount} label={`Importe ${currency} ${row.document_no}`} disabled={busy}
+                  onCommit={amount => changeRow(row, amount, true, true)} /></TableCell>
+              </TableRow>)}
+              {!rows.length && <TableRow><TableCell colSpan={receipt ? 15 : 13} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                {!partner ? "Seleccione una entidad comercial para consultar sus comprobantes." :
+                  (busy || optionsLoading) ? "Recuperando comprobantes…" : error || optionsError ? "No se pudo recuperar la consulta." : "No hay comprobantes pendientes."}
+              </TableCell></TableRow>}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+      <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
+        {!advance && <>
+          <RadioGroup row value={allInvoices ? "all" : "due"} onChange={(_, value) => setAllInvoices(value === "all")}>
+            <FormControlLabel value="all" control={<Radio size="small" />} label="Todos" />
+            <FormControlLabel value="due" control={<Radio size="small" />} label="Vencidos a fecha" />
+          </RadioGroup>
+          <TextField size="small" type="date" label="Fecha de corte" value={cutoff}
+            disabled={allInvoices || !options?.independent_due_date}
+            onChange={e => setDueDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+          <Typography color="text.secondary" variant="caption">{checked} de {rows.length} comprobantes</Typography>
+        </>}
         <Box sx={{ flex: 1 }} />
-        <Typography variant="h6">Total a {action.toLowerCase()}: {result?.currency ?? ""} {money(result?.total ?? 0)}</Typography>
+        <Typography variant="h6">Total a {action.toLowerCase()}: {currency ?? ""} {money(result?.total ?? 0)}</Typography>
         <Tooltip title="Los medios de pago se incorporarán en la próxima etapa"><span>
           <Button variant="contained" disabled>Medios de pago</Button>
         </span></Tooltip>

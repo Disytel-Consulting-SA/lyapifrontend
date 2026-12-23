@@ -1618,6 +1618,27 @@ export interface OprcSelection {
   invoice_id: number;
   schedule_id: number;
   amount: string | null;
+  company_currency?: boolean;
+}
+export interface OprcOptions {
+  org_id: number;
+  organizations: { id: number; name: string }[];
+  document_types: { id: number; name: string }[];
+  default_document_type_id: number | null;
+  payment_rules: { value: string; name: string }[];
+  default_payment_rule: string;
+  currency_id: number;
+  currency: string;
+  independent_due_date: boolean;
+}
+export interface OprcHeader {
+  org_id?: number;
+  document_type_id?: number;
+  description?: string;
+  payment_rule?: string;
+  due_date?: string;
+  advance?: boolean;
+  advance_amount?: string;
 }
 export interface OprcRow {
   invoice_id: number;
@@ -1627,6 +1648,13 @@ export interface OprcRow {
   due_date: string | null;
   currency_id: number;
   currency: string;
+  organization?: string;
+  total_amount?: number | string | null;
+  total_company_amount?: number | string | null;
+  open_discount_company_amount?: number | string | null;
+  discount_company_amount?: number | string | null;
+  total_company_at_invoice?: number | string | null;
+  open_company_at_invoice?: number | string | null;
   open_amount: number | string | null;
   open_company_amount: number | string | null;
   amount: number | string | null;
@@ -1661,10 +1689,15 @@ export async function getOprcPartners(formId: number, search: string): Promise<O
   return (await oprcResponse(await authenticatedFetch(
     `${BASE_URL}/v1.0/oprc/forms/${formId}/partners?search=${encodeURIComponent(search)}`, {}, false))).json();
 }
+export async function getOprcOptions(formId: number, orgId?: number): Promise<OprcOptions> {
+  const query = orgId == null ? "" : `?orgId=${orgId}`;
+  return (await oprcResponse(await authenticatedFetch(
+    `${BASE_URL}/v1.0/oprc/forms/${formId}/options${query}`, {}, false))).json();
+}
 export async function previewOprc(formId: number, partnerId: number, date: string,
-  allInvoices: boolean, selections: OprcSelection[]): Promise<OprcPreview> {
+  allInvoices: boolean, selections: OprcSelection[], header: OprcHeader = {}): Promise<OprcPreview> {
   return (await oprcResponse(await authenticatedFetch(`${BASE_URL}/v1.0/oprc/forms/${formId}/preview`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ partner_id: partnerId, date, all_invoices: allInvoices, selections })
+    body: JSON.stringify({ partner_id: partnerId, date, all_invoices: allInvoices, selections, ...header })
   }, false))).json();
 }
