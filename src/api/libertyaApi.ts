@@ -1623,7 +1623,7 @@ export interface OprcSelection {
 export interface OprcOptions {
   org_id: number;
   organizations: { id: number; name: string }[];
-  document_types: { id: number; name: string }[];
+  document_types: { id: number; name: string; next_document_no?: string | null }[];
   default_document_type_id: number | null;
   payment_rules: { value: string; name: string }[];
   default_payment_rule: string;
@@ -1685,9 +1685,9 @@ export async function getFormOptions(): Promise<MenuOption[]> {
   }
   return response.json();
 }
-export async function getOprcPartners(formId: number, search: string): Promise<OprcPartner[]> {
+export async function getOprcPartners(formId: number, search: string, page = 1): Promise<OprcPartner[]> {
   return (await oprcResponse(await authenticatedFetch(
-    `${BASE_URL}/v1.0/oprc/forms/${formId}/partners?search=${encodeURIComponent(search)}`, {}, false))).json();
+    `${BASE_URL}/v1.0/oprc/forms/${formId}/partners?search=${encodeURIComponent(search)}&page=${page}`, {}, false))).json();
 }
 export async function getOprcOptions(formId: number, orgId?: number): Promise<OprcOptions> {
   const query = orgId == null ? "" : `?orgId=${orgId}`;

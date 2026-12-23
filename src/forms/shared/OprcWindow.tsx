@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Autocomplete, Box, Button, Checkbox, CircularProgress,
+  Alert, Box, Button, Checkbox, CircularProgress,
   FormControlLabel, IconButton, MenuItem, Paper, Radio, RadioGroup, Tab, Tabs, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, TextField, Typography, Tooltip
 } from "@mui/material";
@@ -10,6 +10,7 @@ import { getOprcOptions, getOprcPartners, previewOprc } from "../../api/libertya
 import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection } from "../../api/libertyaApi";
 import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
+import RemoteSearchField from "../../components/RemoteSearchField";
 
 const rowKey = (row: OprcRow) => `${row.invoice_id}:${row.schedule_id}`;
 const money = (value: number | string | null | undefined) =>
@@ -66,10 +67,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   const [advance, setAdvance] = useState(false);
   const [advanceAmount, setAdvanceAmount] = useState("0");
   const [partner, setPartner] = useState<OprcPartner | null>(null);
-  const [search, setSearch] = useState("");
-  const [partners, setPartners] = useState<OprcPartner[]>([]);
-  const [partnerLoading, setPartnerLoading] = useState(false);
-  const [partnerError, setPartnerError] = useState<string | null>(null);
+  const searchPartners = useCallback((text: string, page: number) => getOprcPartners(form.target_id, text, page), [form.target_id]);
   const [result, setResult] = useState<OprcPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,20 +92,6 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     }).finally(() => { if (!cancelled) setOptionsLoading(false); });
     return () => { cancelled = true; };
   }, [form.target_id, orgId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setPartnerLoading(true);
-    setPartnerError(null);
-    const timer = window.setTimeout(() => {
-      getOprcPartners(form.target_id, search).then(items => {
-        if (!cancelled) setPartners(items);
-      }).catch(e => {
-        if (!cancelled) { setPartners([]); setPartnerError(e instanceof Error ? e.message : String(e)); }
-      }).finally(() => { if (!cancelled) setPartnerLoading(false); });
-    }, 250);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [form.target_id, search]);
 
   async function load(next: OprcSelection[], reset = false) {
     const id = ++generation.current;
@@ -167,14 +151,12 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           onChange={e => setOrgId(Number(e.target.value))}>
           {options?.organizations.map(org => <MenuItem key={org.id} value={org.id}>{org.name}</MenuItem>)}
         </TextField>
-        <Autocomplete size="small" options={partners} value={partner} loading={partnerLoading} filterOptions={items => items}
-          getOptionLabel={item => `${item.value} — ${item.name}`}
-          isOptionEqualToValue={(a, b) => a.id === b.id}
-          onInputChange={(_, text, reason) => { if (reason === "input" || reason === "clear") setSearch(text); }}
-          onChange={(_, item) => setPartner(item)}
-          renderInput={params => <TextField {...params} label={receipt ? "Cliente" : "Proveedor"} error={!!partnerError} helperText={partnerError} />}
-        />
-        <TextField size="small" label="Nro. documento" value="Pendiente de asignación" slotProps={{ htmlInput: { readOnly: true } }} />
+        <RemoteSearchField<OprcPartner> label={receipt ? "Cliente" : "Proveedor"} value={partner} onChange={setPartner}
+          getKey={item => item.id} getLabel={item => `${item.value} — ${item.name}`}
+          searchPage={searchPartners} pageSize={50} />
+        <TextField size="small" label="Nro. documento (provisorio)"
+          value={optionsReady ? options?.document_types.find(type => type.id === docType)?.next_document_no ?? "Pendiente de asignación" : ""}
+          slotProps={{ htmlInput: { readOnly: true }, inputLabel: { shrink: true } }} />
         <TextField size="small" type="date" label={receipt ? "Fecha del recibo" : "Fecha de la O/P"} value={date}
           onChange={e => setDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
         <TextField size="small" select label="Tipo de documento" value={docType} disabled={!optionsReady}
