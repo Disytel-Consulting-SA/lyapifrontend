@@ -7,10 +7,11 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { getOprcOptions, getOprcPartners, previewOprc } from "../../api/libertyaApi";
-import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection } from "../../api/libertyaApi";
+import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium } from "../../api/libertyaApi";
 import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
 import RemoteSearchField from "../../components/RemoteSearchField";
+import OprcPayments from "./OprcPayments";
 
 const rowKey = (row: OprcRow) => `${row.invoice_id}:${row.schedule_id}`;
 const money = (value: number | string | null | undefined) =>
@@ -69,6 +70,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   const [partner, setPartner] = useState<OprcPartner | null>(null);
   const searchPartners = useCallback((text: string, page: number) => getOprcPartners(form.target_id, text, page), [form.target_id]);
   const [result, setResult] = useState<OprcPreview | null>(null);
+  const [step, setStep] = useState(0);
+  const [media, setMedia] = useState<OprcPaymentMedium[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
@@ -93,13 +96,13 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     return () => { cancelled = true; };
   }, [form.target_id, orgId]);
 
-  async function load(next: OprcSelection[], reset = false) {
+  async function load(next: OprcSelection[], reset = false, payments?: OprcPaymentMedium[]): Promise<boolean> {
     const id = ++generation.current;
     setError(null);
-    if (reset) { setResult(null); selections.current = []; }
+    if (reset) { setResult(null); selections.current = []; setStep(0); setMedia([]); }
     if (!partner || !date || !optionsReady || (!advance && !allInvoices && !cutoff)) {
       setBusy(false);
-      return;
+      return false;
     }
     setBusy(true);
     try {
@@ -110,13 +113,18 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         payment_rule: paymentRule,
         due_date: advance || allInvoices ? date : cutoff,
         advance, advance_amount: advance ? advanceAmount : undefined,
+        payment_media: payments,
       });
-      if (generation.current !== id) return;
+      if (generation.current !== id) return false;
+      if (payments !== undefined && !data.payment_options) throw new Error("La REST API no admite todavía medios de pago.");
       setResult(data);
+      setMedia(payments ?? []);
       selections.current = next.filter(s => data.rows.some(r =>
         r.invoice_id === s.invoice_id && r.schedule_id === s.schedule_id && selectedRow(r)));
+      return true;
     } catch (e) {
       if (generation.current === id) setError(e instanceof Error ? e.message : String(e));
+      return false;
     } finally {
       if (generation.current === id) setBusy(false);
     }
@@ -131,6 +139,13 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
 
   const rows = result?.rows ?? [];
   const checked = rows.filter(selectedRow).length;
+  const canProceed = !!partner && !!result && Number(result.total) > 0 && docType !== "" && optionsReady && !busy;
+  async function openPayments() {
+    if (canProceed && await load(selections.current, false, media)) setStep(1);
+  }
+  function backToSelection() {
+    setStep(0);
+  }
   function changeRow(row: OprcRow, amount: string | null, selected = true, companyCurrency = false) {
     const next = selections.current.filter(s => s.invoice_id !== row.invoice_id || s.schedule_id !== row.schedule_id);
     if (selected && (amount === null || Number(amount) > 0))
@@ -174,10 +189,21 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       </Box>
       {optionsError && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{optionsError}</Alert>}
       {error && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{error}</Alert>}
-      <Tabs value={0} sx={{ px: 2, minHeight: 40, borderBottom: 1, borderColor: "divider" }}>
-        <Tab label="Selección de pago" sx={{ minHeight: 40 }} />
-        <Tab label="Medios de pago" disabled sx={{ minHeight: 40 }} />
+      <Tabs value={step} onChange={(_, value) => { if (value === 1) void openPayments(); else void backToSelection(); }} sx={{ px: 2, minHeight: 40, borderBottom: 1, borderColor: "divider" }}>
+        <Tab label="Selección de pago" disabled={busy} sx={{ minHeight: 40 }} />
+        <Tab label="Medios de pago" disabled={!canProceed && step !== 1} sx={{ minHeight: 40 }} />
       </Tabs>
+      {step === 1 && result ? <>
+        <OprcPayments receipt={receipt} date={date} result={result} media={media} busy={busy}
+          onChange={next => load(selections.current, false, next)} />
+        <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", alignItems: "center", gap: 1.5 }}>
+          <Button disabled={busy} onClick={() => void backToSelection()}>Volver a selección</Button>
+          {busy && <CircularProgress size={18} />}
+          <Box sx={{ flex: 1 }} />
+          <Typography variant="h6">Total a {action.toLowerCase()}: {currency} {money(result.total)}</Typography>
+          <Button variant="contained" disabled>{action}</Button>
+        </Box>
+      </> : <>
       <Box sx={{ px: 2, py: 0.5, display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
         <RadioGroup row value={advance ? "advance" : "normal"} onChange={(_, value) => setAdvance(value === "advance")}>
           <FormControlLabel value="normal" control={<Radio size="small" />} label={receipt ? "Cobro normal" : "Pago normal"} />
@@ -259,10 +285,9 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         </>}
         <Box sx={{ flex: 1 }} />
         <Typography variant="h6">Total a {action.toLowerCase()}: {currency ?? ""} {money(result?.total ?? 0)}</Typography>
-        <Tooltip title="Los medios de pago se incorporarán en la próxima etapa"><span>
-          <Button variant="contained" disabled>Medios de pago</Button>
-        </span></Tooltip>
+        <Button variant="contained" disabled={!canProceed} onClick={() => void openPayments()}>Medios de pago</Button>
       </Box>
+      </>}
     </Paper>
   );
 }

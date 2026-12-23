@@ -1639,6 +1639,7 @@ export interface OprcHeader {
   due_date?: string;
   advance?: boolean;
   advance_amount?: string;
+  payment_media?: OprcPaymentMedium[];
 }
 export interface OprcRow {
   invoice_id: number;
@@ -1660,11 +1661,29 @@ export interface OprcRow {
   amount: number | string | null;
   company_amount: number | string | null;
 }
+export interface OprcPaymentMedium {
+  type: "cash" | "transfer";
+  account_id: number;
+  payment_medium_id?: number;
+  amount: string;
+  reference?: string;
+  date?: string;
+}
+export interface OprcPaymentOptions {
+  cash_accounts: { id: number; name: string }[];
+  bank_accounts: { id: number; name: string }[];
+  cash_media: { id: number; name: string }[];
+  transfer_media: { id: number; name: string }[];
+}
 export interface OprcPreview {
   currency_id: number;
   currency: string;
   total: number | string;
   rows: OprcRow[];
+  payment_options?: OprcPaymentOptions;
+  payment_total?: number | string;
+  payment_balance?: number | string;
+  payment_discounts?: number | string;
 }
 
 async function oprcResponse(response: Response): Promise<Response> {
