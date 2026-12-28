@@ -1,16 +1,16 @@
 import type { ComponentType } from "react";
-import type { OprcOption, OprcPaymentMedium, OprcPaymentOptions, OprcPaymentType } from "../../../api/libertyaApi";
+import type { OprcOption, OprcPaymentMedium, OprcPaymentOptions, OprcPaymentType, OprcPaymentSuggestionRequest } from "../../../api/libertyaApi";
 
 export interface EditorProps {
   options: OprcPaymentOptions;
   receipt: boolean;
   date: string;
   currency: string;
-  balance: number | string | undefined;
   foreignCurrency?: boolean;
   rateValid?: boolean;
   busy: boolean;
   initial?: OprcPaymentMedium;
+  onSuggest: (details: Omit<OprcPaymentSuggestionRequest, "type" | "currency_id" | "exchange_rate">) => Promise<string>;
   onSave: (medium: OprcPaymentMedium) => Promise<boolean>;
   onCancel?: () => void;
 }

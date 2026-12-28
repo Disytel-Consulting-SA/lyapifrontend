@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Button, MenuItem, TextField } from "@mui/material";
+import { Alert, Box, Button, MenuItem, TextField } from "@mui/material";
 import type { OprcOption } from "../../../api/libertyaApi";
 import ReferenceZoom from "../../../components/ReferenceZoom";
 import { money } from "./types";
@@ -27,23 +27,36 @@ export function usePaymentFields(props: EditorProps, configured: OprcOption[]) {
   return { medium, setMedium, amount, setAmount, normalized, valid,
     paymentMediumId: props.receipt && medium !== "" ? medium : undefined };
 }
-export function PaymentFields({ props, fields, configured, valid, onSubmit, maximum, showMedium = true, showUseBalance = true }: {
+export function PaymentFields({ props, fields, configured, valid, onSubmit, suggestionDetails = {}, suggestionReady = true, showMedium = true, showUseBalance = true }: {
   props: EditorProps; fields: ReturnType<typeof usePaymentFields>; configured: OprcOption[];
-  valid: boolean; onSubmit: () => Promise<boolean>; maximum?: number | string; showMedium?: boolean; showUseBalance?: boolean;
+  valid: boolean; onSubmit: () => Promise<boolean>; suggestionDetails?: Parameters<EditorProps["onSuggest"]>[0];
+  suggestionReady?: boolean; showMedium?: boolean; showUseBalance?: boolean;
 }) {
-  const balance = Number(props.balance ?? 0) + Number(props.initial?.amount ?? 0);
-  const suggested = Math.min(balance, maximum == null ? balance : Number(maximum));
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
+  const canSuggest = suggestionReady && props.rateValid !== false &&
+    (!props.receipt || configured.some(m => m.id === fields.medium));
+  async function useBalance() {
+    setSuggestionError(null);
+    try {
+      const amount = await props.onSuggest({ ...suggestionDetails, payment_medium_id: fields.paymentMediumId });
+      if (Number(amount) === 0) setSuggestionError("No hay saldo disponible para este medio.");
+      else fields.setAmount(amount);
+    } catch (e) {
+      setSuggestionError(e instanceof Error ? e.message : String(e));
+    }
+  }
   return <>
     {props.receipt && showMedium && <OptionField zoomTable="C_POSPaymentMedium" label="Medio de cobro" value={fields.medium} options={configured}
       disabled={props.busy} onChange={fields.setMedium} />}
     <TextField size="small" label={`Importe ${props.currency}`} value={fields.amount} disabled={props.busy}
       onChange={e => fields.setAmount(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} />
     <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-      {showUseBalance && !props.foreignCurrency && <Button onClick={() => fields.setAmount(String(Number(suggested.toFixed(8))))}
-        disabled={props.busy || suggested <= 0 || !Number.isFinite(suggested)}>Usar saldo</Button>}
+      {showUseBalance && <Button onClick={() => void useBalance()}
+        disabled={props.busy || !canSuggest}>Usar saldo</Button>}
       <Button variant="contained" disabled={props.busy || props.rateValid === false || !valid || !fields.valid}
         onClick={() => void onSubmit()}>{props.initial ? "Guardar" : "Agregar"}</Button>
       {props.onCancel && <Button disabled={props.busy} onClick={props.onCancel}>Cancelar</Button>}
     </Box>
+    {suggestionError && <Alert severity="warning" sx={{ gridColumn: "1 / -1" }} onClose={() => setSuggestionError(null)}>{suggestionError}</Alert>}
   </>;
 }

@@ -49,9 +49,9 @@ export default function CreditCardEditor(props: EditorProps) {
     <TextField size="small" label="Número de lote" value={batch} disabled={props.busy}
       onChange={e => setBatch(e.target.value)} slotProps={{ htmlInput: { maxLength: 30 } }} />
     {medium && !medium.plans.length && <Alert severity="warning" sx={{ gridColumn: "1 / -1" }}>No hay planes vigentes disponibles para esta entidad financiera.</Alert>}
-    {plan?.has_discount && <Alert severity="info" sx={{ gridColumn: "1 / -1" }}>El plan tiene un esquema de descuentos o recargos. Ingrese el importe del cupón; CORE recalculará el saldo.</Alert>}
+    {plan?.has_discount && <Alert severity="info" sx={{ gridColumn: "1 / -1" }}>El plan tiene un esquema de descuentos o recargos. Usar saldo consulta el importe sugerido por CORE.</Alert>}
     <PaymentFields props={props} fields={fields} configured={configured} valid={valid} showMedium={false}
-      showUseBalance={!!plan && !plan.has_discount}
+      suggestionDetails={{ plan_id: plan?.id }} suggestionReady={!!plan}
       onSubmit={() => props.onSave({
         type: "card", payment_medium_id: fields.paymentMediumId, plan_id: plan?.id,
         card_bank_code: bankCode, card_last4: last4, reference: coupon.trim(),

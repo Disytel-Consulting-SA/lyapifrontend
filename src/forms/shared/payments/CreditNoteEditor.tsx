@@ -12,7 +12,7 @@ export default function CreditNoteEditor(props: EditorProps) {
   return <>
     <OptionField zoomTable="C_Invoice" label="Nota de crédito" value={source} options={sources} disabled={props.busy} onChange={setSource} />
     <PaymentFields props={props} fields={fields} configured={configured}
-      maximum={selected?.available}
+      suggestionDetails={{ source_id: selected?.id }} suggestionReady={!!selected}
       valid={!!selected && Number(fields.normalized) <= Number(selected.available)}
       onSubmit={() => source === "" ? Promise.resolve(false) : props.onSave({
         type: "credit", source_id: source, amount: fields.normalized, payment_medium_id: fields.paymentMediumId

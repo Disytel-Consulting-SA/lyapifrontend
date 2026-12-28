@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert, Box, Button, IconButton, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography } from "@mui/material";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
-import type { OprcPaymentMedium, OprcPaymentType, OprcPreview } from "../../api/libertyaApi";
+import type { OprcPaymentMedium, OprcPaymentType, OprcPreview, OprcPaymentSuggestionRequest } from "../../api/libertyaApi";
 import { availableEditors, paymentEditors } from "./payments/registry";
 import { money } from "./payments/types";
 import ReferenceZoom, { ReferenceZoomContext } from "../../components/ReferenceZoom";
@@ -18,9 +18,10 @@ interface Props {
   onDimensionsChange: (dimensions: Props["dimensions"]) => void;
   onCurrencyChange: (currencyId: number) => Promise<boolean>;
   onRefresh: () => void;
+  onSuggest: (candidate: OprcPaymentSuggestionRequest, existing: OprcPaymentMedium[]) => Promise<string>;
   onChange: (media: OprcPaymentMedium[]) => Promise<boolean>;
 }
-export default function OprcPayments({ receipt, date, result, media, busy, dimensions, onDimensionsChange, onCurrencyChange, onChange, onRefresh }: Props) {
+export default function OprcPayments({ receipt, date, result, media, busy, dimensions, onDimensionsChange, onCurrencyChange, onChange, onRefresh, onSuggest }: Props) {
   const [type, setType] = useState<OprcPaymentType>("cash");
   const [editing, setEditing] = useState<number | null>(null);
   const [epoch, setEpoch] = useState(0);
@@ -93,7 +94,9 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
         {editors.map(e => <MenuItem key={e.type} value={e.type}>{e.label}</MenuItem>)}
       </TextField>
       <Editor key={`${editorCurrencyId}:${active.type}:${epoch}`} options={options} receipt={receipt} date={date} currency={editorCurrency?.name ?? result.currency}
-        balance={result.payment_balance} busy={busy} foreignCurrency={foreign} rateValid={rateValid} initial={editing === null ? undefined : media[editing]}
+        busy={busy} foreignCurrency={foreign} rateValid={rateValid} initial={editing === null ? undefined : media[editing]}
+        onSuggest={details => onSuggest({ ...details, type: active.type, currency_id: editorCurrencyId,
+          exchange_rate: hasManualOverride ? normalizedRate : undefined }, media.filter((_, index) => index !== editing))}
         onSave={save} onCancel={editing === null ? undefined : resetEditor} />
     </Box> : <Alert severity="info" sx={{ m: 2 }}>{editing === null ? "No hay tipos de pago habilitados que estén implementados para este contexto." : "El tipo del medio a editar ya no está habilitado."}{editing !== null && <Button onClick={resetEditor} disabled={busy}>Cancelar edición</Button>}</Alert>}
     <TableContainer sx={{ flex: 1, minHeight: 0 }}>

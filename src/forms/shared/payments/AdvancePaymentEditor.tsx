@@ -17,7 +17,7 @@ export default function AdvancePaymentEditor(props: EditorProps) {
     </TextField>
     <OptionField zoomTable={kind === "cash" ? "C_CashLine" : "C_Payment"} label="Anticipo disponible" value={source} options={sources} disabled={props.busy} onChange={setSource} />
     <PaymentFields props={props} fields={fields} configured={configured}
-      maximum={selected?.available}
+      suggestionDetails={{ source_id: selected?.id, source_kind: kind }} suggestionReady={!!selected}
       valid={!!selected && Number(fields.normalized) <= Number(selected.available)}
       onSubmit={() => source === "" ? Promise.resolve(false) : props.onSave({
         type: "advance", source_id: source, source_kind: kind, amount: fields.normalized, payment_medium_id: fields.paymentMediumId

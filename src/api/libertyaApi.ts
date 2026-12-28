@@ -1684,6 +1684,7 @@ export interface OprcHeader {
   advance?: boolean;
   advance_amount?: string;
   payment_media?: OprcPaymentMedium[];
+  suggest_payment?: OprcPaymentSuggestionRequest;
   campaign_id?: number;
   project_id?: number;
   document_exchange_rate?: OprcDocumentExchangeRateRequest;
@@ -1732,6 +1733,14 @@ export interface OprcPaymentMedium {
   card_last4?: string;
   coupon_batch?: string;
   description?: string;
+}
+/** Referencia de un medio sin importe, únicamente para una simulación de sugerencia. */
+export type OprcPaymentSuggestionRequest = Pick<OprcPaymentMedium,
+  "type" | "currency_id" | "exchange_rate" | "payment_medium_id" | "source_id" | "source_kind" | "plan_id">;
+export interface OprcPaymentSuggestion {
+  currency_id: number;
+  amount: string;
+  exchange_rate: string | null;
 }
 export interface OprcOption {
   id: number;
@@ -1834,6 +1843,7 @@ export interface OprcPreview {
   payment_options_by_currency?: Record<string, OprcPaymentOptions>;
   payment_currencies?: OprcPaymentCurrency[];
   payment_details?: OprcPaymentDetail[];
+  payment_suggestion?: OprcPaymentSuggestion;
   payment_total?: number | string;
   payment_balance?: number | string;
   payment_discounts?: number | string;

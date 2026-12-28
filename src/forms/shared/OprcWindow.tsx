@@ -8,7 +8,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { getOprcOptions, getOprcPartners, previewOprc, issueOprc, OprcIssueError } from "../../api/libertyaApi";
-import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest, OprcIssued, OprcHeader, OprcExchangeResolution } from "../../api/libertyaApi";
+import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest, OprcIssued, OprcHeader, OprcExchangeResolution, OprcPaymentSuggestionRequest } from "../../api/libertyaApi";
 import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
 import RemoteSearchField from "../../components/RemoteSearchField";
@@ -148,6 +148,26 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     return () => { cancelled = true; };
   }, [form.target_id, orgId, reloadOptions]);
 
+  function previewHeader(reset: boolean, payments?: OprcPaymentMedium[], nextDimensions = dimensions,
+      nextRate: OprcDocumentExchangeRateRequest | null = result?.document_exchange_rate?.manual &&
+        result.document_exchange_rate.rate != null
+        ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : null,
+      paymentCurrencyId = result?.payment_options?.currency_id, nextExchange = exchangeResolution): OprcHeader {
+    return {
+      org_id: effectiveOrg,
+      document_type_id: docType === "" ? undefined : docType,
+      description,
+      payment_rule: paymentRule,
+      due_date: advance || allInvoices ? date : cutoff,
+      advance, advance_amount: advance ? advanceAmount : undefined,
+      payment_media: payments,
+      exchange_resolution: payments !== undefined && !reset ? nextExchange : undefined,
+      payment_currency_id: payments === undefined ? undefined : paymentCurrencyId,
+      document_exchange_rate: !reset && nextRate ? nextRate : undefined,
+      ...(payments === undefined ? {} : nextDimensions),
+    };
+  }
+
   async function load(next: OprcSelection[], reset = false, payments?: OprcPaymentMedium[],
       nextDimensions = dimensions,
       nextRate: OprcDocumentExchangeRateRequest | null = result?.document_exchange_rate?.manual &&
@@ -164,19 +184,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     }
     setBusy(true);
     try {
-      const data = await previewOprc(form.target_id, partner.id, date, advance || allInvoices, advance ? [] : next, {
-        org_id: effectiveOrg,
-        document_type_id: docType === "" ? undefined : docType,
-        description,
-        payment_rule: paymentRule,
-        due_date: advance || allInvoices ? date : cutoff,
-        advance, advance_amount: advance ? advanceAmount : undefined,
-        payment_media: payments,
-        exchange_resolution: payments !== undefined && !reset ? nextExchange : undefined,
-        payment_currency_id: payments === undefined ? undefined : paymentCurrencyId,
-        document_exchange_rate: !reset && nextRate ? nextRate : undefined,
-        ...(payments === undefined ? {} : nextDimensions),
-      });
+      const data = await previewOprc(form.target_id, partner.id, date, advance || allInvoices, advance ? [] : next,
+        previewHeader(reset, payments, nextDimensions, nextRate, paymentCurrencyId, nextExchange));
       if (generation.current !== id) return false;
       if (payments !== undefined && !data.payment_options) throw new Error("La REST API no admite todavía medios de pago.");
       setResult(data);
@@ -189,6 +198,28 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     } catch (e) {
       if (generation.current === id) setError(e instanceof Error ? e.message : String(e));
       return false;
+    } finally {
+      if (generation.current === id) setBusy(false);
+    }
+  }
+
+  async function suggestPayment(candidate: OprcPaymentSuggestionRequest, existing: OprcPaymentMedium[]): Promise<string> {
+    if (busy || !partner || !optionsReady) throw new Error("No se puede calcular el saldo en este momento.");
+    const id = ++generation.current;
+    setBusy(true);
+    try {
+      const data = await previewOprc(form.target_id, partner.id, date, advance || allInvoices,
+        advance ? [] : selections.current, {
+          ...previewHeader(false, existing, dimensions, undefined, candidate.currency_id),
+          suggest_payment: candidate,
+        });
+      if (generation.current !== id) throw new Error("La operación cambió; vuelva a calcular el saldo.");
+      const suggestion = data.payment_suggestion;
+      if (!suggestion || suggestion.currency_id !== candidate.currency_id ||
+          typeof suggestion.amount !== "string" || !/^\d+(\.\d{1,8})?$/.test(suggestion.amount))
+        throw new Error("La REST API no devolvió un importe sugerido válido.");
+      // No sustituir la simulación confirmada ni modificar los medios cargados.
+      return suggestion.amount;
     } finally {
       if (generation.current === id) setBusy(false);
     }
@@ -379,6 +410,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         <OprcPayments receipt={receipt} date={date} result={result} media={media} busy={busy}
           dimensions={dimensions}
           onRefresh={() => { if (!busy) void load(selections.current, false, media); }}
+          onSuggest={suggestPayment}
           onDimensionsChange={next => { if (media.length === 0 && !busy) void load(selections.current, false, media, next); }}
           onCurrencyChange={id => load(selections.current, false, media, dimensions, undefined, id)}
           onChange={next => load(selections.current, false, next)} />
