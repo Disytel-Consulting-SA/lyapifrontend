@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Box, Button, Checkbox, CircularProgress,
+  Alert, Box, Button, Checkbox, CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions,
   FormControlLabel, IconButton, MenuItem, Paper, Radio, RadioGroup, Tab, Tabs, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, TextField, Typography, Tooltip
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import RefreshIcon from "@mui/icons-material/Refresh";
-import { getOprcOptions, getOprcPartners, previewOprc } from "../../api/libertyaApi";
-import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest } from "../../api/libertyaApi";
+import { getOprcOptions, getOprcPartners, previewOprc, issueOprc, OprcIssueError } from "../../api/libertyaApi";
+import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest, OprcIssued, OprcHeader } from "../../api/libertyaApi";
 import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
 import RemoteSearchField from "../../components/RemoteSearchField";
@@ -114,6 +114,11 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   const [media, setMedia] = useState<OprcPaymentMedium[]>([]);
   const [dimensions, setDimensions] = useState<{ campaign_id?: number; project_id?: number }>({});
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [issued, setIssued] = useState<OprcIssued | null>(null);
+  const [uncertain, setUncertain] = useState<{ number: string; message: string } | null>(null);
+  const [reloadOptions, setReloadOptions] = useState(0);
+  const issueLock = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
   const selections = useRef<OprcSelection[]>([]);
@@ -135,7 +140,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       if (!cancelled) setOptionsError(e instanceof Error ? e.message : String(e));
     }).finally(() => { if (!cancelled) setOptionsLoading(false); });
     return () => { cancelled = true; };
-  }, [form.target_id, orgId]);
+  }, [form.target_id, orgId, reloadOptions]);
 
   async function load(next: OprcSelection[], reset = false, payments?: OprcPaymentMedium[],
       nextDimensions = dimensions,
@@ -203,36 +208,108 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     void load(next);
   }
 
+  // La confirmación usa el mismo contrato que el preview; no se convierten importes en el cliente.
+  async function emit() {
+    const confirmation = result?.issuance;
+    if (issueLock.current || busy || !partner || !confirmation?.eligible ||
+        !confirmation.document_no || !confirmation.fingerprint || docType === "") return;
+    issueLock.current = true;
+    setBusy(true);
+    setError(null);
+    const number = confirmation.document_no;
+    const header: OprcHeader = {
+      org_id: effectiveOrg, document_type_id: docType, description, payment_rule: paymentRule,
+      due_date: advance || allInvoices ? date : cutoff, advance, advance_amount: advance ? advanceAmount : undefined,
+      payment_media: media, payment_currency_id: result?.payment_options?.currency_id, ...dimensions,
+      document_exchange_rate: result?.document_exchange_rate?.manual && result.document_exchange_rate.rate != null
+        ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : undefined,
+    };
+    try {
+      const response = await issueOprc(form.target_id, partner.id, date, advance || allInvoices,
+        advance ? [] : selections.current, header, {
+          expected_document_no: number, expected_fingerprint: confirmation.fingerprint,
+          confirm_partial: !!confirmation.partial_payment,
+        });
+      setIssued(response);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (!(e instanceof OprcIssueError) || e.uncertain) {
+        setUncertain({ number, message });
+      } else {
+        setError(message);
+        // No permitir repetir la misma confirmación tras un rechazo: recalcular primero.
+        setResult(old => old ? { ...old, issuance: undefined } : old);
+      }
+    } finally {
+      issueLock.current = false;
+      setBusy(false);
+      setConfirmOpen(false);
+    }
+  }
+
+  function newOperation() {
+    setIssued(null);
+    setPartner(null);
+    setResult(null);
+    setMedia([]);
+    setDimensions({});
+    setDescription("");
+    setAdvance(false);
+    setAdvanceAmount("0");
+    setStep(0);
+    setError(null);
+    selections.current = [];
+    setReloadOptions(v => v + 1);
+  }
+
+  if (issued || uncertain) return <Paper variant="outlined" sx={{ height: "100%", p: 3, display: "flex", flexDirection: "column", gap: 2 }}>
+    <Typography variant="h6">{form.name}</Typography>
+    {issued ? <>
+      <Alert severity="success">{receipt ? "Recibo de cliente" : "Orden de pago"} {issued.document_no} emitido correctamente.</Alert>
+      <Typography>Nro. de documento: {issued.document_no}</Typography>
+      <Typography>Identificador de imputación: {issued.allocation_id}</Typography>
+      <Typography>Estado: {issued.doc_status === "CL" ? "Cerrado" : "Completo"}</Typography>
+      <Box sx={{ display: "flex", gap: 1 }}>
+        <Button variant="contained" onClick={newOperation}>Nueva operación</Button>
+        <Button onClick={onClose}>Cerrar</Button>
+      </Box>
+    </> : <>
+      <Alert severity="warning">No se pudo confirmar la emisión de {uncertain?.number}. {uncertain?.message}</Alert>
+      <Typography>Verifique si el comprobante fue emitido en Libertya antes de iniciar otra operación. No se realizó ningún reintento automático.</Typography>
+      <Button onClick={onClose}>Cerrar</Button>
+    </>}
+  </Paper>;
+
   return (
     <Paper variant="outlined" sx={{ height: "100%", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <Box sx={{ display: "flex", alignItems: "center", pl: 5, pr: 1, py: 1, borderBottom: 1, borderColor: "divider" }}>
         <Typography variant="h6" sx={{ flex: 1 }}>{form.name}</Typography>
-        <Tooltip title="Cerrar"><IconButton onClick={onClose}><CloseIcon /></IconButton></Tooltip>
+        <Tooltip title="Cerrar"><IconButton disabled={issueLock.current} onClick={onClose}><CloseIcon /></IconButton></Tooltip>
       </Box>
       <Box sx={{ p: 2, display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2,minmax(0,1fr))" },
         flexShrink: 0, maxHeight: { xs: "46vh", md: "none" }, overflowY: "auto" }}>
         <TextField size="small" label="Compañía" value={session?.clientName ?? ""} slotProps={{ htmlInput: { readOnly: true }, inputLabel: { shrink: true } }} />
-        <TextField size="small" select label="Organización" value={effectiveOrg ?? ""} disabled={optionsLoading || !options}
+        <TextField size="small" select label="Organización" value={effectiveOrg ?? ""} disabled={busy || optionsLoading || !options}
           onChange={e => setOrgId(Number(e.target.value))}>
           {options?.organizations.map(org => <MenuItem key={org.id} value={org.id}>{org.name}</MenuItem>)}
         </TextField>
         <RemoteSearchField<OprcPartner> label={receipt ? "Cliente" : "Proveedor"} value={partner} onChange={setPartner}
           getKey={item => item.id} getLabel={item => `${item.value} — ${item.name}`}
-          searchPage={searchPartners} pageSize={50} />
+          searchPage={searchPartners} pageSize={50} disabled={busy} />
         <TextField size="small" label="Nro. documento (provisorio)"
-          value={optionsReady ? options?.document_types.find(type => type.id === docType)?.next_document_no ?? "Pendiente de asignación" : ""}
+          value={optionsReady ? result?.issuance?.document_no ?? options?.document_types.find(type => type.id === docType)?.next_document_no ?? "Pendiente de asignación" : ""}
           slotProps={{ htmlInput: { readOnly: true }, inputLabel: { shrink: true } }} />
-        <TextField size="small" type="date" label={receipt ? "Fecha del recibo" : "Fecha de la O/P"} value={date}
+        <TextField size="small" type="date" label={receipt ? "Fecha del recibo" : "Fecha de la O/P"} value={date} disabled={busy}
           onChange={e => setDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-        <TextField size="small" select label="Tipo de documento" value={docType} disabled={!optionsReady}
+        <TextField size="small" select label="Tipo de documento" value={docType} disabled={busy || !optionsReady}
           onChange={e => setDocType(e.target.value === "" ? "" : Number(e.target.value))}
           slotProps={{ inputLabel: { shrink: true } }}>
           <MenuItem value="">Seleccione tipo de documento</MenuItem>
           {options?.document_types.map(type => <MenuItem key={type.id} value={type.id}>{type.name}</MenuItem>)}
         </TextField>
-        <TextField size="small" label="Descripción" value={description}
+        <TextField size="small" label="Descripción" value={description} disabled={busy}
           onChange={e => setDescription(e.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />
-        <TextField size="small" select label="Condición de pago" value={paymentRule} disabled={!optionsReady}
+        <TextField size="small" select label="Condición de pago" value={paymentRule} disabled={busy || !optionsReady}
           onChange={e => setPaymentRule(e.target.value)}>
           {options?.payment_rules.map(rule => <MenuItem key={rule.value} value={rule.value}>{rule.name}</MenuItem>)}
         </TextField>
@@ -258,7 +335,12 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           {busy && <CircularProgress size={18} />}
           <Box sx={{ flex: 1 }} />
           <Typography variant="h6">Total a {action.toLowerCase()}: {currency} {money(result.total)}</Typography>
-          <Button variant="contained" disabled>{action}</Button>
+          {(!result.issuance?.eligible || !!error) && <Button disabled={busy}
+            onClick={() => void load(selections.current, false, media)}>Recalcular</Button>}
+          <Tooltip title={result.issuance?.reason ?? (!result.issuance ? "Recalcule la simulación antes de emitir." : "")}>
+            <span><Button variant="contained" disabled={busy || !result.issuance?.eligible || !!error}
+              onClick={() => setConfirmOpen(true)}>{action}</Button></span>
+          </Tooltip>
         </Box>
       </> : <>
       <Box sx={{ px: 2, py: 0.5, display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
@@ -348,6 +430,23 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         <Button variant="contained" disabled={!canProceed} onClick={() => void openPayments()}>Medios de pago</Button>
       </Box>
       </>}
+      <Dialog open={confirmOpen} onClose={() => { if (!busy) setConfirmOpen(false); }} fullWidth maxWidth="sm">
+        <DialogTitle>{receipt ? "Emitir recibo de cliente" : "Emitir orden de pago"}</DialogTitle>
+        <DialogContent>
+          <Typography>{partner?.name} — {result?.issuance?.document_no}</Typography>
+          <Typography sx={{ mt: 1 }}>Total: {currency} {money(result?.total)}</Typography>
+          <Typography>Medios de pago: {currency} {money(result?.payment_total)}</Typography>
+          <Typography>Retenciones: {currency} {money(result?.withholding_total ?? 0)}</Typography>
+          {!!Number(result?.payment_discounts) && <Typography>Descuentos / recargos: {currency} {money(result?.payment_discounts)}</Typography>}
+          {result?.issuance?.partial_payment && <Alert severity="warning" sx={{ mt: 2 }}>La entidad comercial no permite pagos parciales por defecto. Al confirmar, acepta continuar con esta imputación parcial.</Alert>}
+          <Typography sx={{ mt: 2 }}>Se generará el comprobante definitivo y sus imputaciones en Libertya.</Typography>
+          {busy && <Box sx={{ display: "flex", gap: 1, alignItems: "center", mt: 2 }}><CircularProgress size={20} /><Typography>Procesando… No cierre la ventana.</Typography></Box>}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setConfirmOpen(false)}>Cancelar</Button>
+          <Button variant="contained" disabled={busy || !result?.issuance?.eligible} onClick={() => void emit()}>Confirmar emisión</Button>
+        </DialogActions>
+      </Dialog>
     </Paper>
   );
 }

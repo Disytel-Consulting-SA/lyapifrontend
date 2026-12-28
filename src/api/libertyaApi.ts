@@ -1762,6 +1762,22 @@ export interface OprcPaymentOptions {
   withholding_media?: OprcOption[];
   withholding_schemas?: OprcOption[];
 }
+export interface OprcIssuance {
+  eligible: boolean;
+  reason?: string | null;
+  document_no?: string;
+  fingerprint?: string;
+  partial_payment?: boolean;
+}
+export interface OprcIssued {
+  allocation_id: number;
+  document_no: string;
+  doc_status: string;
+}
+export class OprcIssueError extends Error {
+  readonly uncertain: boolean;
+  constructor(message: string, uncertain: boolean) { super(message); this.uncertain = uncertain; }
+}
 export interface OprcPreview {
   currency_id: number;
   currency: string;
@@ -1776,6 +1792,7 @@ export interface OprcPreview {
   payment_discounts?: number | string;
   withholding_total?: number | string;
   automatic_withholdings?: { name: string; amount: number | string }[];
+  issuance?: OprcIssuance;
   overdue_charge?: number | string;
   document_exchange_rate?: OprcDocumentExchangeRate;
   exchange_difference?: number | string;
@@ -1814,4 +1831,29 @@ export async function previewOprc(formId: number, partnerId: number, date: strin
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ partner_id: partnerId, date, all_invoices: allInvoices, selections, ...header })
   }, false))).json();
+}
+
+/** Emisión explícita: nunca reintentar automáticamente una operación de escritura. */
+export async function issueOprc(formId: number, partnerId: number, date: string,
+  allInvoices: boolean, selections: OprcSelection[], header: OprcHeader,
+  confirmation: { expected_document_no: string; expected_fingerprint: string; confirm_partial: boolean }): Promise<OprcIssued> {
+  let response: Response;
+  try {
+    response = await authenticatedFetch(`${BASE_URL}/v1.0/oprc/forms/${formId}/issue`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ partner_id: partnerId, date, all_invoices: allInvoices, selections, ...header, ...confirmation })
+    }, false);
+  } catch {
+    throw new OprcIssueError("No se recibió una respuesta de la emisión.", true);
+  }
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new OprcIssueError(error?.message ?? `Error de emisión: ${response.status}`,
+      ![400, 401, 403, 404, 409, 422].includes(response.status));
+  }
+  const data: OprcIssued = await response.json().catch(() => { throw new OprcIssueError("Respuesta de emisión inválida.", true); });
+  if (!data || !Number.isInteger(data.allocation_id) || data.allocation_id <= 0 ||
+      data.document_no !== confirmation.expected_document_no || !["CO", "CL"].includes(data.doc_status))
+    throw new OprcIssueError("No se pudo confirmar el comprobante emitido.", true);
+  return data;
 }

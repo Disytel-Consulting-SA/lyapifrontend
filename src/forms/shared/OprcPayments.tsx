@@ -143,6 +143,7 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
       {receipt && <Typography>{Number(result.payment_discounts) < 0 ? "Recargos" : "Descuentos"}: {result.currency} {money(Math.abs(Number(result.payment_discounts ?? 0)))}</Typography>}
       <Typography variant="h6" color={Number(result.payment_balance) === 0 ? "success.main" : "text.primary"}>Saldo provisorio: {result.currency} {money(result.payment_balance)}</Typography>
     </Box>
-    <Alert severity="info" sx={{ mx: 2, mb: 1 }}>Simulación sin emisión. Los importes se recalculan en CORE; la imputación definitiva queda pendiente.</Alert>
+    {result.issuance?.eligible ? <Alert severity="success" sx={{ mx: 2, mb: 1 }}>Operación lista para confirmar y emitir.</Alert> :
+      <Alert severity="info" sx={{ mx: 2, mb: 1 }}>{result.issuance?.reason ?? "Simulación sin emisión. Recalcule para verificar disponibilidad de emisión."}</Alert>}
   </Box>;
 }
