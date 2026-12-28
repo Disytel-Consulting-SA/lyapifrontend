@@ -1641,7 +1641,27 @@ export interface OprcDocumentExchangeRate {
   rate: number | string | null;
   manual: boolean;
 }
+export interface OprcExchangeResolution {
+  amount: string;
+  emit: boolean;
+  include: boolean;
+  document_type_id?: number;
+}
+export interface OprcExchangeOptions {
+  required: boolean;
+  confirmed: boolean;
+  amount: number | string;
+  percent?: number | string;
+  amount_limit?: number | string;
+  percent_limit?: number | string;
+  suggested_emit: boolean;
+  document_types: OprcOption[];
+  emit: boolean;
+  include: boolean;
+  document_type_id: number;
+}
 export interface OprcHeader {
+  exchange_resolution?: OprcExchangeResolution;
   org_id?: number;
   document_type_id?: number;
   description?: string;
@@ -1768,6 +1788,8 @@ export interface OprcIssuance {
   document_no?: string;
   fingerprint?: string;
   partial_payment?: boolean;
+  bank_warning?: boolean;
+  balance_difference?: boolean;
 }
 export interface OprcIssued {
   allocation_id: number;
@@ -1793,6 +1815,7 @@ export interface OprcPreview {
   withholding_total?: number | string;
   automatic_withholdings?: { name: string; amount: number | string }[];
   issuance?: OprcIssuance;
+  exchange_options?: OprcExchangeOptions;
   overdue_charge?: number | string;
   document_exchange_rate?: OprcDocumentExchangeRate;
   exchange_difference?: number | string;
@@ -1836,7 +1859,7 @@ export async function previewOprc(formId: number, partnerId: number, date: strin
 /** Emisión explícita: nunca reintentar automáticamente una operación de escritura. */
 export async function issueOprc(formId: number, partnerId: number, date: string,
   allInvoices: boolean, selections: OprcSelection[], header: OprcHeader,
-  confirmation: { expected_document_no: string; expected_fingerprint: string; confirm_partial: boolean }): Promise<OprcIssued> {
+  confirmation: { expected_document_no: string; expected_fingerprint: string; confirm_partial: boolean; confirm_bank_warning?: boolean; confirm_balance_difference?: boolean }): Promise<OprcIssued> {
   let response: Response;
   try {
     response = await authenticatedFetch(`${BASE_URL}/v1.0/oprc/forms/${formId}/issue`, {

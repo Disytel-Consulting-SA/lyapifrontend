@@ -7,7 +7,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { getOprcOptions, getOprcPartners, previewOprc, issueOprc, OprcIssueError } from "../../api/libertyaApi";
-import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest, OprcIssued, OprcHeader } from "../../api/libertyaApi";
+import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest, OprcIssued, OprcHeader, OprcExchangeResolution } from "../../api/libertyaApi";
 import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
 import RemoteSearchField from "../../components/RemoteSearchField";
@@ -110,6 +110,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   const [partner, setPartner] = useState<OprcPartner | null>(null);
   const searchPartners = useCallback((text: string, page: number) => getOprcPartners(form.target_id, text, page), [form.target_id]);
   const [result, setResult] = useState<OprcPreview | null>(null);
+  const [exchangeResolution, setExchangeResolution] = useState<OprcExchangeResolution>();
   const [step, setStep] = useState(0);
   const [media, setMedia] = useState<OprcPaymentMedium[]>([]);
   const [dimensions, setDimensions] = useState<{ campaign_id?: number; project_id?: number }>({});
@@ -147,10 +148,11 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       nextRate: OprcDocumentExchangeRateRequest | null = result?.document_exchange_rate?.manual &&
         result.document_exchange_rate.rate != null
         ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : null,
-      paymentCurrencyId = result?.payment_options?.currency_id): Promise<boolean> {
+      paymentCurrencyId = result?.payment_options?.currency_id,
+      nextExchange = exchangeResolution): Promise<boolean> {
     const id = ++generation.current;
     setError(null);
-    if (reset) { setResult(null); selections.current = []; setStep(0); setMedia([]); setDimensions({}); }
+    if (reset) { setResult(null); selections.current = []; setStep(0); setMedia([]); setDimensions({}); setExchangeResolution(undefined); }
     if (!partner || !date || !optionsReady || (!advance && !allInvoices && !cutoff)) {
       setBusy(false);
       return false;
@@ -165,6 +167,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         due_date: advance || allInvoices ? date : cutoff,
         advance, advance_amount: advance ? advanceAmount : undefined,
         payment_media: payments,
+        exchange_resolution: payments !== undefined && !reset ? nextExchange : undefined,
         payment_currency_id: payments === undefined ? undefined : paymentCurrencyId,
         document_exchange_rate: !reset && nextRate ? nextRate : undefined,
         ...(payments === undefined ? {} : nextDimensions),
@@ -172,6 +175,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       if (generation.current !== id) return false;
       if (payments !== undefined && !data.payment_options) throw new Error("La REST API no admite todavía medios de pago.");
       setResult(data);
+      setExchangeResolution(payments !== undefined && !reset ? nextExchange : undefined);
       setMedia(payments ?? []);
       if (payments !== undefined) setDimensions(nextDimensions);
       selections.current = next.filter(s => data.rows.some(r =>
@@ -220,6 +224,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     const header: OprcHeader = {
       org_id: effectiveOrg, document_type_id: docType, description, payment_rule: paymentRule,
       due_date: advance || allInvoices ? date : cutoff, advance, advance_amount: advance ? advanceAmount : undefined,
+      exchange_resolution: exchangeResolution,
       payment_media: media, payment_currency_id: result?.payment_options?.currency_id, ...dimensions,
       document_exchange_rate: result?.document_exchange_rate?.manual && result.document_exchange_rate.rate != null
         ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : undefined,
@@ -229,6 +234,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         advance ? [] : selections.current, header, {
           expected_document_no: number, expected_fingerprint: confirmation.fingerprint,
           confirm_partial: !!confirmation.partial_payment,
+          confirm_bank_warning: !!confirmation.bank_warning,
+          confirm_balance_difference: !!confirmation.balance_difference,
         });
       setIssued(response);
     } catch (e) {
@@ -253,6 +260,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     setResult(null);
     setMedia([]);
     setDimensions({});
+    setExchangeResolution(undefined);
     setDescription("");
     setAdvance(false);
     setAdvanceAmount("0");
@@ -325,6 +333,34 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         <Tab label="Medios de pago" disabled={!canProceed && step !== 1} sx={{ minHeight: 40 }} />
       </Tabs>
       {step === 1 && result ? <>
+        {result.exchange_options?.required && (() => {
+          const exchange = result.exchange_options;
+          const choice = exchange.confirmed ? (exchange.emit ? (exchange.include ? "include" : "emit") : "none") : "";
+          const apply = (value: string, documentType = 0) => {
+            if (!value) return;
+            void load(selections.current, false, media, dimensions, undefined, undefined, {
+              amount: String(exchange.amount), emit: value !== "none",
+              include: value === "include", document_type_id: documentType,
+            });
+          };
+          return <Box sx={{ px: 2, py: 1, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap", borderBottom: 1, borderColor: "divider" }}>
+            <Typography>Diferencia de cambio: {currency} {money(exchange.amount)}</Typography>
+            <TextField select size="small" label="Tratamiento de la diferencia" value={choice} disabled={busy}
+              sx={{ minWidth: 260 }} onChange={e => apply(e.target.value)}
+              helperText={exchange.suggested_emit ? "CORE sugiere emitir el documento." : "CORE no sugiere emitir el documento."}>
+              <MenuItem value="" disabled>Seleccione una opción</MenuItem>
+              <MenuItem value="none">No emitir documento</MenuItem>
+              <MenuItem value="emit">Emitir sin incluir en el pago</MenuItem>
+              <MenuItem value="include">Emitir e incluir en el pago</MenuItem>
+            </TextField>
+            {receipt && exchange.emit && exchange.confirmed && exchange.document_types?.length > 0 &&
+              <TextField select size="small" label="Tipo de documento" value={exchange.document_type_id || 0}
+                sx={{ minWidth: 220 }} disabled={busy} onChange={e => apply(choice, Number(e.target.value))}>
+                <MenuItem value={0}>Predeterminado</MenuItem>
+                {exchange.document_types.map(item => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}
+              </TextField>}
+          </Box>;
+        })()}
         <OprcPayments receipt={receipt} date={date} result={result} media={media} busy={busy}
           dimensions={dimensions}
           onDimensionsChange={next => { if (media.length === 0 && !busy) void load(selections.current, false, media, next); }}
@@ -439,6 +475,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           <Typography>Retenciones: {currency} {money(result?.withholding_total ?? 0)}</Typography>
           {!!Number(result?.payment_discounts) && <Typography>Descuentos / recargos: {currency} {money(result?.payment_discounts)}</Typography>}
           {result?.issuance?.partial_payment && <Alert severity="warning" sx={{ mt: 2 }}>La entidad comercial no permite pagos parciales por defecto. Al confirmar, acepta continuar con esta imputación parcial.</Alert>}
+          {result?.issuance?.bank_warning && <Alert severity="warning" sx={{ mt: 2 }}>Hay cheques asociados a cuentas de pago electrónico. Al confirmar, acepta continuar con esos medios.</Alert>}
+          {result?.issuance?.balance_difference && <Alert severity="warning" sx={{ mt: 2 }}>Existe una diferencia de saldo admitida por la configuración de Libertya. Al confirmar, acepta su tratamiento por CORE.</Alert>}
           <Typography sx={{ mt: 2 }}>Se generará el comprobante definitivo y sus imputaciones en Libertya.</Typography>
           {busy && <Box sx={{ display: "flex", gap: 1, alignItems: "center", mt: 2 }}><CircularProgress size={20} /><Typography>Procesando… No cierre la ventana.</Typography></Box>}
         </DialogContent>
