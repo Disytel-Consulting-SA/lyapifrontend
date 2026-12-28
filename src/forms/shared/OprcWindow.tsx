@@ -12,6 +12,7 @@ import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
 import RemoteSearchField from "../../components/RemoteSearchField";
 import OprcPayments from "./OprcPayments";
+import OprcIssuedDocument from "./OprcIssuedDocument";
 
 const rowKey = (row: OprcRow) => `${row.invoice_id}:${row.schedule_id}`;
 const money = (value: number | string | null | undefined) =>
@@ -270,18 +271,11 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     setReloadOptions(v => v + 1);
   }
 
-  if (issued || uncertain) return <Paper variant="outlined" sx={{ height: "100%", p: 3, display: "flex", flexDirection: "column", gap: 2 }}>
+  if (issued || uncertain) return <Paper variant="outlined" sx={{ height: "100%", minHeight: 0, p: 3, display: "flex", flexDirection: "column", gap: 2, overflowY: "auto" }}>
     <Typography variant="h6">{form.name}</Typography>
-    {issued ? <>
-      <Alert severity="success">{receipt ? "Recibo de cliente" : "Orden de pago"} {issued.document_no} emitido correctamente.</Alert>
-      <Typography>Nro. de documento: {issued.document_no}</Typography>
-      <Typography>Identificador de imputación: {issued.allocation_id}</Typography>
-      <Typography>Estado: {issued.doc_status === "CL" ? "Cerrado" : "Completo"}</Typography>
-      <Box sx={{ display: "flex", gap: 1 }}>
-        <Button variant="contained" onClick={newOperation}>Nueva operación</Button>
-        <Button onClick={onClose}>Cerrar</Button>
-      </Box>
-    </> : <>
+    {issued ? <OprcIssuedDocument key={issued.allocation_id} formId={form.target_id} receipt={receipt}
+      issued={issued} hasRetentions={Number(result?.withholding_total ?? 0) > 0}
+      onNew={newOperation} onClose={onClose} /> : <>
       <Alert severity="warning">No se pudo confirmar la emisión de {uncertain?.number}. {uncertain?.message}</Alert>
       <Typography>Verifique si el comprobante fue emitido en Libertya antes de iniciar otra operación. No se realizó ningún reintento automático.</Typography>
       <Button onClick={onClose}>Cerrar</Button>

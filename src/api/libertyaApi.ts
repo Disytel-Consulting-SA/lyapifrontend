@@ -1880,3 +1880,21 @@ export async function issueOprc(formId: number, partnerId: number, date: string,
     throw new OprcIssueError("No se pudo confirmar el comprobante emitido.", true);
   return data;
 }
+
+
+/** Genera únicamente el PDF; nunca reintenta la emisión del comprobante. */
+export async function printOprcDocument(formId: number, allocationId: number,
+  printRetentions: boolean, signal?: AbortSignal): Promise<Blob> {
+  const params = new URLSearchParams({ printRetentions: String(printRetentions) });
+  const response = await authenticatedFetch(
+    `${BASE_URL}/v1.0/oprc/forms/${formId}/documents/${allocationId}/print?${params}`,
+    { headers: { Accept: "application/pdf" }, signal, cache: "no-store" }, false);
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new Error(detail?.message ?? `No se pudo generar el PDF (HTTP ${response.status}).`);
+  }
+  const pdf = await response.blob();
+  if (!pdf.size || !pdf.type.toLowerCase().includes("pdf"))
+    throw new Error("El servidor no devolvió un documento PDF válido.");
+  return pdf;
+}
