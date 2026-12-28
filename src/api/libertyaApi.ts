@@ -1675,7 +1675,7 @@ export interface OprcRow {
   amount: number | string | null;
   company_amount: number | string | null;
 }
-export type OprcPaymentType = "cash" | "transfer" | "credit" | "advance" | "check" | "third_party_check" | "card";
+export type OprcPaymentType = "cash" | "transfer" | "credit" | "advance" | "check" | "third_party_check" | "card" | "withholding";
 export interface OprcPaymentMedium {
   type: OprcPaymentType;
   currency_id?: number;
@@ -1693,6 +1693,7 @@ export interface OprcPaymentMedium {
   bank_id?: number;
   drawer_tax_id?: string;
   plan_id?: number;
+  withholding_schema_id?: number;
   card_bank_code?: string;
   card_last4?: string;
   coupon_batch?: string;
@@ -1758,6 +1759,8 @@ export interface OprcPaymentOptions {
   third_party_check_sources?: OprcThirdPartyCheck[];
   card_media?: OprcCardMedium[];
   card_banks?: { value: string; name: string }[];
+  withholding_media?: OprcOption[];
+  withholding_schemas?: OprcOption[];
 }
 export interface OprcPreview {
   currency_id: number;
@@ -1771,6 +1774,9 @@ export interface OprcPreview {
   payment_total?: number | string;
   payment_balance?: number | string;
   payment_discounts?: number | string;
+  withholding_total?: number | string;
+  automatic_withholdings?: { name: string; amount: number | string }[];
+  overdue_charge?: number | string;
   document_exchange_rate?: OprcDocumentExchangeRate;
   exchange_difference?: number | string;
 }

@@ -120,7 +120,14 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
               </TableCell>
             </TableRow>;
           })}
-          {!media.length && <TableRow><TableCell colSpan={(receipt ? 6 : 5) + (showEquivalent ? 1 : 0)} align="center" sx={{ py: 4, color: "text.secondary" }}>Sin medios de pago agregados.</TableCell></TableRow>}
+          {!receipt && result.automatic_withholdings?.map((item, index) =>
+            <TableRow key={`withholding-${index}`}>
+              <TableCell>Retención automática</TableCell><TableCell>{item.name}</TableCell>
+              <TableCell>Calculada por CORE</TableCell><TableCell align="right">{result.currency} {money(item.amount)}</TableCell>
+              {showEquivalent && <TableCell align="right">{money(item.amount)}</TableCell>}
+              <TableCell />
+            </TableRow>)}
+          {!media.length && !result.automatic_withholdings?.length && <TableRow><TableCell colSpan={(receipt ? 6 : 5) + (showEquivalent ? 1 : 0)} align="center" sx={{ py: 4, color: "text.secondary" }}>Sin medios de pago agregados.</TableCell></TableRow>}
         </TableBody>
       </Table>
     </TableContainer>
@@ -129,9 +136,13 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
         (result.document_exchange_rate || Number(result.exchange_difference) !== 0) &&
         <Typography>Diferencia de cambio: {result.currency} {money(result.exchange_difference)}</Typography>}
       <Typography>Medios de pago: {result.currency} {money(result.payment_total)}</Typography>
-      {receipt && <Typography>Descuentos: {result.currency} {money(result.payment_discounts)}</Typography>}
+      {result.withholding_total != null &&
+        <Typography>Retenciones: {result.currency} {money(result.withholding_total)}</Typography>}
+      {receipt && result.overdue_charge != null && Number(result.overdue_charge) !== 0 &&
+        <Typography>Cargo por vencimiento (incluido en total): {result.currency} {money(result.overdue_charge)}</Typography>}
+      {receipt && <Typography>{Number(result.payment_discounts) < 0 ? "Recargos" : "Descuentos"}: {result.currency} {money(Math.abs(Number(result.payment_discounts ?? 0)))}</Typography>}
       <Typography variant="h6" color={Number(result.payment_balance) === 0 ? "success.main" : "text.primary"}>Saldo provisorio: {result.currency} {money(result.payment_balance)}</Typography>
     </Box>
-    <Alert severity="info" sx={{ mx: 2, mb: 1 }}>Simulación sin emisión. Retenciones e imputación definitiva pendientes de implementación.</Alert>
+    <Alert severity="info" sx={{ mx: 2, mb: 1 }}>Simulación sin emisión. Los importes se recalculan en CORE; la imputación definitiva queda pendiente.</Alert>
   </Box>;
 }
