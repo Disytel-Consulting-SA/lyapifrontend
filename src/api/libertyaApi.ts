@@ -1631,6 +1631,16 @@ export interface OprcOptions {
   currency: string;
   independent_due_date: boolean;
 }
+export interface OprcDocumentExchangeRateRequest {
+  currency_id: number;
+  rate: string;
+}
+export interface OprcDocumentExchangeRate {
+  currency_id: number;
+  currency: string;
+  rate: number | string | null;
+  manual: boolean;
+}
 export interface OprcHeader {
   org_id?: number;
   document_type_id?: number;
@@ -1642,6 +1652,7 @@ export interface OprcHeader {
   payment_media?: OprcPaymentMedium[];
   campaign_id?: number;
   project_id?: number;
+  document_exchange_rate?: OprcDocumentExchangeRateRequest;
 }
 export interface OprcRow {
   invoice_id: number;
@@ -1745,6 +1756,8 @@ export interface OprcPreview {
   payment_total?: number | string;
   payment_balance?: number | string;
   payment_discounts?: number | string;
+  document_exchange_rate?: OprcDocumentExchangeRate;
+  exchange_difference?: number | string;
 }
 
 async function oprcResponse(response: Response): Promise<Response> {

@@ -7,7 +7,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { getOprcOptions, getOprcPartners, previewOprc } from "../../api/libertyaApi";
-import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium } from "../../api/libertyaApi";
+import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest } from "../../api/libertyaApi";
 import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
 import RemoteSearchField from "../../components/RemoteSearchField";
@@ -50,6 +50,46 @@ function AmountField({ amount, label, disabled, onCommit }: {
       onKeyDown={e => { if (e.key === "Enter") e.currentTarget.querySelector("input")?.blur(); }}
     />
   );
+}
+
+function DocumentRateField({ exchange, currency, disabled, onCommit }: {
+  exchange: OprcDocumentExchangeRate; currency: string | undefined; disabled: boolean;
+  onCommit: (rate: OprcDocumentExchangeRateRequest | null) => void;
+}) {
+  const [value, setValue] = useState(String(exchange.rate ?? ""));
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => {
+    setValue(String(exchange.rate ?? ""));
+    setInvalid(false);
+  }, [exchange.currency_id, exchange.rate, exchange.manual, disabled]);
+  const commit = () => {
+    const normalized = value.trim().replace(",", ".");
+    if (normalized === "") {
+      setInvalid(false);
+      if (exchange.manual) onCommit(null);
+      else setValue(String(exchange.rate ?? ""));
+      return;
+    }
+    if (normalized === String(exchange.rate ?? "")) { setInvalid(false); return; }
+    if (!/^\d+(\.\d{1,8})?$/.test(normalized) ||
+        !Number.isFinite(Number(normalized)) || Number(normalized) <= 0 ||
+        normalized.replace(".", "").length > 20) {
+      setInvalid(true);
+      setValue(String(exchange.rate ?? ""));
+      return;
+    }
+    setInvalid(false);
+    onCommit({ currency_id: exchange.currency_id, rate: normalized });
+  };
+  return <TextField size="small" label={`Tasa del comprobante (${currency ?? ""}/${exchange.currency})`}
+    value={value} disabled={disabled} error={invalid}
+    helperText={invalid ? "Tasa inválida; se conservó el valor anterior." :
+      exchange.manual ? (disabled ? "Tasa manual." : "Tasa manual · vacíe el campo para volver a la tasa del día.") :
+        exchange.rate == null ? "Sin tasa del día; puede ingresar una tasa manual." : "Tasa del día propuesta por Libertya."}
+    onChange={e => { setValue(e.target.value); setInvalid(false); }}
+    onBlur={commit}
+    onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.querySelector("input")?.blur(); } }}
+    slotProps={{ htmlInput: { inputMode: "decimal" }, inputLabel: { shrink: true } }} />;
 }
 
 export default function OprcWindow({ form, receipt, onClose }: Props) {
@@ -98,7 +138,10 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   }, [form.target_id, orgId]);
 
   async function load(next: OprcSelection[], reset = false, payments?: OprcPaymentMedium[],
-      nextDimensions = dimensions): Promise<boolean> {
+      nextDimensions = dimensions,
+      nextRate: OprcDocumentExchangeRateRequest | null = result?.document_exchange_rate?.manual &&
+        result.document_exchange_rate.rate != null
+        ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : null): Promise<boolean> {
     const id = ++generation.current;
     setError(null);
     if (reset) { setResult(null); selections.current = []; setStep(0); setMedia([]); setDimensions({}); }
@@ -116,6 +159,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         due_date: advance || allInvoices ? date : cutoff,
         advance, advance_amount: advance ? advanceAmount : undefined,
         payment_media: payments,
+        document_exchange_rate: !reset && nextRate ? nextRate : undefined,
         ...(payments === undefined ? {} : nextDimensions),
       });
       if (generation.current !== id) return false;
@@ -190,6 +234,10 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           onChange={e => setPaymentRule(e.target.value)}>
           {options?.payment_rules.map(rule => <MenuItem key={rule.value} value={rule.value}>{rule.name}</MenuItem>)}
         </TextField>
+        {!advance && result?.document_exchange_rate &&
+          <DocumentRateField exchange={result.document_exchange_rate} currency={currency}
+            disabled={busy || step !== 0 || media.length > 0}
+            onCommit={rate => { void load(selections.current, false, undefined, dimensions, rate); }} />}
       </Box>
       {optionsError && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{optionsError}</Alert>}
       {error && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{error}</Alert>}
@@ -290,6 +338,9 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           <Typography color="text.secondary" variant="caption">{checked} de {rows.length} comprobantes</Typography>
         </>}
         <Box sx={{ flex: 1 }} />
+        {result?.exchange_difference != null &&
+          (result.document_exchange_rate || Number(result.exchange_difference) !== 0) &&
+          <Typography color="text.secondary">Dif. de cambio: {currency} {money(result.exchange_difference)}</Typography>}
         <Typography variant="h6">Total a {action.toLowerCase()}: {currency ?? ""} {money(result?.total ?? 0)}</Typography>
         <Button variant="contained" disabled={!canProceed} onClick={() => void openPayments()}>Medios de pago</Button>
       </Box>

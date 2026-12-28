@@ -82,6 +82,9 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
       </Table>
     </TableContainer>
     <Box sx={{ px: 2, py: 1.5, display: "flex", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", borderTop: 1, borderColor: "divider" }}>
+      {result.exchange_difference != null &&
+        (result.document_exchange_rate || Number(result.exchange_difference) !== 0) &&
+        <Typography>Diferencia de cambio: {result.currency} {money(result.exchange_difference)}</Typography>}
       <Typography>Medios de pago: {result.currency} {money(result.payment_total)}</Typography>
       {receipt && <Typography>Descuentos: {result.currency} {money(result.payment_discounts)}</Typography>}
       <Typography variant="h6" color={Number(result.payment_balance) === 0 ? "success.main" : "text.primary"}>Saldo provisorio: {result.currency} {money(result.payment_balance)}</Typography>
