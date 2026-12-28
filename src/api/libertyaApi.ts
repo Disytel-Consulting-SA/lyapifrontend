@@ -1640,6 +1640,8 @@ export interface OprcHeader {
   advance?: boolean;
   advance_amount?: string;
   payment_media?: OprcPaymentMedium[];
+  campaign_id?: number;
+  project_id?: number;
 }
 export interface OprcRow {
   invoice_id: number;
@@ -1717,6 +1719,7 @@ export interface OprcCardMedium extends OprcOption {
 }
 export interface OprcPaymentOptions {
   available_types?: OprcPaymentType[];
+  dimensions?: { campaigns?: OprcOption[]; projects?: OprcOption[] };
   cash_accounts: OprcOption[];
   bank_accounts: OprcOption[];
   cash_media: OprcOption[];

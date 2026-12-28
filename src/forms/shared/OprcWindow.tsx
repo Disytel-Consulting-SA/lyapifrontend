@@ -72,6 +72,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   const [result, setResult] = useState<OprcPreview | null>(null);
   const [step, setStep] = useState(0);
   const [media, setMedia] = useState<OprcPaymentMedium[]>([]);
+  const [dimensions, setDimensions] = useState<{ campaign_id?: number; project_id?: number }>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
@@ -96,10 +97,11 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     return () => { cancelled = true; };
   }, [form.target_id, orgId]);
 
-  async function load(next: OprcSelection[], reset = false, payments?: OprcPaymentMedium[]): Promise<boolean> {
+  async function load(next: OprcSelection[], reset = false, payments?: OprcPaymentMedium[],
+      nextDimensions = dimensions): Promise<boolean> {
     const id = ++generation.current;
     setError(null);
-    if (reset) { setResult(null); selections.current = []; setStep(0); setMedia([]); }
+    if (reset) { setResult(null); selections.current = []; setStep(0); setMedia([]); setDimensions({}); }
     if (!partner || !date || !optionsReady || (!advance && !allInvoices && !cutoff)) {
       setBusy(false);
       return false;
@@ -114,11 +116,13 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         due_date: advance || allInvoices ? date : cutoff,
         advance, advance_amount: advance ? advanceAmount : undefined,
         payment_media: payments,
+        ...(payments === undefined ? {} : nextDimensions),
       });
       if (generation.current !== id) return false;
       if (payments !== undefined && !data.payment_options) throw new Error("La REST API no admite todavía medios de pago.");
       setResult(data);
       setMedia(payments ?? []);
+      if (payments !== undefined) setDimensions(nextDimensions);
       selections.current = next.filter(s => data.rows.some(r =>
         r.invoice_id === s.invoice_id && r.schedule_id === s.schedule_id && selectedRow(r)));
       return true;
@@ -195,6 +199,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       </Tabs>
       {step === 1 && result ? <>
         <OprcPayments receipt={receipt} date={date} result={result} media={media} busy={busy}
+          dimensions={dimensions}
+          onDimensionsChange={next => { if (media.length === 0 && !busy) void load(selections.current, false, media, next); }}
           onChange={next => load(selections.current, false, next)} />
         <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", alignItems: "center", gap: 1.5 }}>
           <Button disabled={busy} onClick={() => void backToSelection()}>Volver a selección</Button>

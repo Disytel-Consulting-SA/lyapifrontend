@@ -5,6 +5,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import type { OprcPaymentMedium, OprcPaymentType, OprcPreview } from "../../api/libertyaApi";
 import { availableEditors, paymentEditors } from "./payments/registry";
 import { money } from "./payments/types";
+import { OptionField } from "./payments/PaymentFields";
 
 interface Props {
   receipt: boolean;
@@ -12,9 +13,11 @@ interface Props {
   result: OprcPreview;
   media: OprcPaymentMedium[];
   busy: boolean;
+  dimensions: { campaign_id?: number; project_id?: number };
+  onDimensionsChange: (dimensions: Props["dimensions"]) => void;
   onChange: (media: OprcPaymentMedium[]) => Promise<boolean>;
 }
-export default function OprcPayments({ receipt, date, result, media, busy, onChange }: Props) {
+export default function OprcPayments({ receipt, date, result, media, busy, dimensions, onDimensionsChange, onChange }: Props) {
   const [type, setType] = useState<OprcPaymentType>("cash");
   const [editing, setEditing] = useState<number | null>(null);
   const [epoch, setEpoch] = useState(0);
@@ -34,6 +37,15 @@ export default function OprcPayments({ receipt, date, result, media, busy, onCha
     return ok;
   }
   return <Box sx={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}>
+    {(options.dimensions?.campaigns !== undefined || options.dimensions?.projects !== undefined) &&
+      <Box sx={{ px: 2, pt: 2, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2,minmax(0,1fr))" }, gap: 1.5 }}>
+        {options.dimensions?.campaigns !== undefined &&
+          <OptionField label="Campaña" value={dimensions.campaign_id ?? ""} options={options.dimensions.campaigns}
+            disabled={busy || media.length > 0} onChange={id => onDimensionsChange({ ...dimensions, campaign_id: id === "" ? undefined : id })} />}
+        {options.dimensions?.projects !== undefined &&
+          <OptionField label="Proyecto" value={dimensions.project_id ?? ""} options={options.dimensions.projects}
+            disabled={busy || media.length > 0} onChange={id => onDimensionsChange({ ...dimensions, project_id: id === "" ? undefined : id })} />}
+      </Box>}
     {Editor && active ? <Box sx={{ p: 2, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3,minmax(0,1fr))" }, gap: 1.5 }}>
       <TextField size="small" select label="Tipo" value={active.type} disabled={busy || editing !== null} onChange={e => {
         setType(e.target.value as OprcPaymentType);
