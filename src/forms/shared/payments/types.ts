@@ -7,6 +7,8 @@ export interface EditorProps {
   date: string;
   currency: string;
   balance: number | string | undefined;
+  foreignCurrency?: boolean;
+  rateValid?: boolean;
   busy: boolean;
   initial?: OprcPaymentMedium;
   onSave: (medium: OprcPaymentMedium) => Promise<boolean>;

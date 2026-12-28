@@ -20,7 +20,7 @@ export default function ThirdPartyCheckEditor(props: EditorProps) {
     <TextField size="small" label="Descripción" value={description} disabled={props.busy}
       onChange={e => setDescription(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} />
     <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-      <Button variant="contained" disabled={props.busy || !selected} onClick={() => {
+      <Button variant="contained" disabled={props.busy || props.rateValid === false || !selected} onClick={() => {
         if (selected) void props.onSave({ type: "third_party_check", source_id: selected.id,
           amount: String(selected.available), description });
       }}>{props.initial ? "Guardar" : "Agregar"}</Button>

@@ -141,7 +141,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       nextDimensions = dimensions,
       nextRate: OprcDocumentExchangeRateRequest | null = result?.document_exchange_rate?.manual &&
         result.document_exchange_rate.rate != null
-        ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : null): Promise<boolean> {
+        ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : null,
+      paymentCurrencyId = result?.payment_options?.currency_id): Promise<boolean> {
     const id = ++generation.current;
     setError(null);
     if (reset) { setResult(null); selections.current = []; setStep(0); setMedia([]); setDimensions({}); }
@@ -159,6 +160,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         due_date: advance || allInvoices ? date : cutoff,
         advance, advance_amount: advance ? advanceAmount : undefined,
         payment_media: payments,
+        payment_currency_id: payments === undefined ? undefined : paymentCurrencyId,
         document_exchange_rate: !reset && nextRate ? nextRate : undefined,
         ...(payments === undefined ? {} : nextDimensions),
       });
@@ -249,6 +251,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         <OprcPayments receipt={receipt} date={date} result={result} media={media} busy={busy}
           dimensions={dimensions}
           onDimensionsChange={next => { if (media.length === 0 && !busy) void load(selections.current, false, media, next); }}
+          onCurrencyChange={id => load(selections.current, false, media, dimensions, undefined, id)}
           onChange={next => load(selections.current, false, next)} />
         <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", alignItems: "center", gap: 1.5 }}>
           <Button disabled={busy} onClick={() => void backToSelection()}>Volver a selección</Button>

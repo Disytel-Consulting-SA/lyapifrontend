@@ -36,9 +36,9 @@ export function PaymentFields({ props, fields, configured, valid, onSubmit, maxi
     <TextField size="small" label={`Importe ${props.currency}`} value={fields.amount} disabled={props.busy}
       onChange={e => fields.setAmount(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} />
     <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-      {showUseBalance && <Button onClick={() => fields.setAmount(String(Number(suggested.toFixed(8))))}
+      {showUseBalance && !props.foreignCurrency && <Button onClick={() => fields.setAmount(String(Number(suggested.toFixed(8))))}
         disabled={props.busy || suggested <= 0 || !Number.isFinite(suggested)}>Usar saldo</Button>}
-      <Button variant="contained" disabled={props.busy || !valid || !fields.valid}
+      <Button variant="contained" disabled={props.busy || props.rateValid === false || !valid || !fields.valid}
         onClick={() => void onSubmit()}>{props.initial ? "Guardar" : "Agregar"}</Button>
       {props.onCancel && <Button disabled={props.busy} onClick={props.onCancel}>Cancelar</Button>}
     </Box>

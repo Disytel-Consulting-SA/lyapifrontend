@@ -1653,6 +1653,7 @@ export interface OprcHeader {
   campaign_id?: number;
   project_id?: number;
   document_exchange_rate?: OprcDocumentExchangeRateRequest;
+  payment_currency_id?: number;
 }
 export interface OprcRow {
   invoice_id: number;
@@ -1677,6 +1678,8 @@ export interface OprcRow {
 export type OprcPaymentType = "cash" | "transfer" | "credit" | "advance" | "check" | "third_party_check" | "card";
 export interface OprcPaymentMedium {
   type: OprcPaymentType;
+  currency_id?: number;
+  exchange_rate?: string;
   account_id?: number;
   source_id?: number;
   source_kind?: "payment" | "cash";
@@ -1728,7 +1731,16 @@ export interface OprcCardMedium extends OprcOption {
   bank_code?: string | null;
   plans: OprcCardPlan[];
 }
+export interface OprcPaymentCurrency extends OprcOption {
+  rate: string | null;
+}
+export interface OprcPaymentDetail {
+  currency_id: number;
+  company_amount: number | string;
+  exchange_rate?: string | null;
+}
 export interface OprcPaymentOptions {
+  currency_id?: number;
   available_types?: OprcPaymentType[];
   dimensions?: { campaigns?: OprcOption[]; projects?: OprcOption[] };
   cash_accounts: OprcOption[];
@@ -1753,6 +1765,9 @@ export interface OprcPreview {
   total: number | string;
   rows: OprcRow[];
   payment_options?: OprcPaymentOptions;
+  payment_options_by_currency?: Record<string, OprcPaymentOptions>;
+  payment_currencies?: OprcPaymentCurrency[];
+  payment_details?: OprcPaymentDetail[];
   payment_total?: number | string;
   payment_balance?: number | string;
   payment_discounts?: number | string;

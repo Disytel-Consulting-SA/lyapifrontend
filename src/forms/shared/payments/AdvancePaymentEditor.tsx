@@ -13,7 +13,7 @@ export default function AdvancePaymentEditor(props: EditorProps) {
   return <>
     <TextField size="small" select label="Origen del anticipo" value={kind} disabled={props.busy}
       onChange={e => { setKind(e.target.value === "cash" ? "cash" : "payment"); setSource(""); }}>
-      <MenuItem value="payment">Pago / cobro</MenuItem><MenuItem value="cash">Caja</MenuItem>
+      <MenuItem value="payment">Pago / cobro</MenuItem>{!props.foreignCurrency && <MenuItem value="cash">Caja</MenuItem>}
     </TextField>
     <OptionField label="Anticipo disponible" value={source} options={sources} disabled={props.busy} onChange={setSource} />
     <PaymentFields props={props} fields={fields} configured={configured}
