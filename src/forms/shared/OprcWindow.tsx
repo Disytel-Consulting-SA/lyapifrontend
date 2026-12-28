@@ -1,3 +1,4 @@
+import ReferenceZoom from "../../components/ReferenceZoom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert, Box, Button, Checkbox, CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions,
@@ -311,24 +312,24 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       <Box sx={{ p: 2, display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2,minmax(0,1fr))" },
         flexShrink: 0, maxHeight: { xs: "46vh", md: "none" }, overflowY: "auto" }}>
         <TextField size="small" label="Compañía" value={session?.clientName ?? ""} slotProps={{ htmlInput: { readOnly: true }, inputLabel: { shrink: true } }} />
-        <TextField size="small" select label="Organización" value={effectiveOrg ?? ""} disabled={busy || optionsLoading || !options}
+        <ReferenceZoom table="AD_Org" recordId={effectiveOrg ?? ""} sales={receipt} disabled={busy}><TextField size="small" select label="Organización" value={effectiveOrg ?? ""} disabled={busy || optionsLoading || !options}
           onChange={e => setOrgId(Number(e.target.value))}>
           {options?.organizations.map(org => <MenuItem key={org.id} value={org.id}>{org.name}</MenuItem>)}
-        </TextField>
-        <RemoteSearchField<OprcPartner> label={receipt ? "Cliente" : "Proveedor"} value={partner} onChange={setPartner}
+        </TextField></ReferenceZoom>
+        <ReferenceZoom table="C_BPartner" recordId={partner?.id} sales={receipt} disabled={busy}><RemoteSearchField<OprcPartner> label={receipt ? "Cliente" : "Proveedor"} value={partner} onChange={setPartner}
           getKey={item => item.id} getLabel={item => `${item.value} — ${item.name}`}
-          searchPage={searchPartners} pageSize={50} disabled={busy} />
+          searchPage={searchPartners} pageSize={50} disabled={busy} /></ReferenceZoom>
         <TextField size="small" label="Nro. documento (provisorio)"
           value={optionsReady ? result?.issuance?.document_no ?? options?.document_types.find(type => type.id === docType)?.next_document_no ?? "Pendiente de asignación" : ""}
           slotProps={{ htmlInput: { readOnly: true }, inputLabel: { shrink: true } }} />
         <TextField size="small" type="date" label={receipt ? "Fecha del recibo" : "Fecha de la O/P"} value={date} disabled={busy}
           onChange={e => setDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-        <TextField size="small" select label="Tipo de documento" value={docType} disabled={busy || !optionsReady}
+        <ReferenceZoom table="C_DocType" recordId={docType} sales={receipt} disabled={busy}><TextField size="small" select label="Tipo de documento" value={docType} disabled={busy || !optionsReady}
           onChange={e => setDocType(e.target.value === "" ? "" : Number(e.target.value))}
           slotProps={{ inputLabel: { shrink: true } }}>
           <MenuItem value="">Seleccione tipo de documento</MenuItem>
           {options?.document_types.map(type => <MenuItem key={type.id} value={type.id}>{type.name}</MenuItem>)}
-        </TextField>
+        </TextField></ReferenceZoom>
         <TextField size="small" label="Descripción" value={description} disabled={busy}
           onChange={e => setDescription(e.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />
         <TextField size="small" select label="Condición de pago" value={paymentRule} disabled={busy || !optionsReady}
@@ -377,6 +378,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         })()}
         <OprcPayments receipt={receipt} date={date} result={result} media={media} busy={busy}
           dimensions={dimensions}
+          onRefresh={() => { if (!busy) void load(selections.current, false, media); }}
           onDimensionsChange={next => { if (media.length === 0 && !busy) void load(selections.current, false, media, next); }}
           onCurrencyChange={id => load(selections.current, false, media, dimensions, undefined, id)}
           onChange={next => load(selections.current, false, next)} />
@@ -437,7 +439,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
                 <TableCell padding="checkbox"><Checkbox checked={selectedRow(row)} disabled={busy}
                   onChange={(_, selected) => changeRow(row, null, selected)} /></TableCell>
                 <TableCell>{row.organization ?? "—"}</TableCell>
-                <TableCell>{row.document_no}{row.schedule_id > 0 && <Typography variant="caption" sx={{ display: "block" }}>Cuota {row.schedule_id}</Typography>}</TableCell>
+                <TableCell><ReferenceZoom table="C_Invoice" recordId={row.invoice_id} sales={receipt} disabled={busy}><Box>{row.document_no}{row.schedule_id > 0 && <Typography variant="caption" sx={{ display: "block" }}>Cuota {row.schedule_id}</Typography>}</Box></ReferenceZoom></TableCell>
                 <TableCell>{formatDate(row.date_invoiced)}</TableCell><TableCell>{formatDate(row.due_date)}</TableCell>
                 <TableCell>{row.currency}</TableCell><TableCell align="right">{money(row.total_amount)}</TableCell>
                 <TableCell align="right">{money(row.open_amount)}</TableCell>

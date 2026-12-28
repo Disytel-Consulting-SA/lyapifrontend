@@ -37,12 +37,12 @@ export default function CheckEditor(props: EditorProps) {
   const datesValid = !!issued && !!due && due >= issued && (!props.receipt ||
     medium?.check_deadline == null || due <= dueDate(issued, medium.check_deadline));
   return <>
-    {props.receipt && <OptionField label="Medio de cobro" value={fields.medium} options={configurations}
+    {props.receipt && <OptionField zoomTable="C_POSPaymentMedium" label="Medio de cobro" value={fields.medium} options={configurations}
       disabled={props.busy} onChange={id => {
         fields.setMedium(id); setBankId(""); setBankName("");
         setDue(dueDate(issued, configurations.find(m => m.id === id)?.check_deadline));
       }} />}
-    <OptionField label={props.receipt ? "Cuenta de cheques en cartera" : "Chequera"} value={account} options={accounts}
+    <OptionField zoomTable={props.receipt ? "C_BankAccount" : "C_BankAccountDoc"} label={props.receipt ? "Cuenta de cheques en cartera" : "Chequera"} value={account} options={accounts}
       disabled={props.busy} onChange={id => {
         setAccount(id);
         const selectedAccount = accounts.find(a => a.id === id);
@@ -56,7 +56,7 @@ export default function CheckEditor(props: EditorProps) {
       slotProps={{ inputLabel: { shrink: true } }} />
     <TextField size="small" type="date" label="Fecha de pago / vencimiento" value={due} disabled={props.busy}
       onChange={e => setDue(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-    {normalized ? <OptionField label="Banco" value={effectiveBankId ?? ""} options={banks}
+    {normalized ? <OptionField zoomTable="C_Bank" label="Banco" value={effectiveBankId ?? ""} options={banks}
       disabled={props.busy || fixedBank} onChange={setBankId} /> :
       <TextField size="small" label="Banco" value={effectiveBankName} disabled={props.busy || fixedBank}
         onChange={e => setBankName(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} />}

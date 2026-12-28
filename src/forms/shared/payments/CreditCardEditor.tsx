@@ -20,7 +20,7 @@ export default function CreditCardEditor(props: EditorProps) {
     (last4 === "" || /^[0-9]{4}$/.test(last4)) && coupon.length <= 30 && batch.length <= 30;
 
   return <>
-    <OptionField label="Medio de cobro" value={fields.medium} options={configured}
+    <OptionField zoomTable="C_POSPaymentMedium" label="Medio de cobro" value={fields.medium} options={configured}
       disabled={props.busy} onChange={id => {
         fields.setMedium(id);
         const selected = configured.find(m => m.id === id);
@@ -29,7 +29,7 @@ export default function CreditCardEditor(props: EditorProps) {
       }} />
     <TextField size="small" label="Entidad financiera" value={medium?.financial_entity_name ?? ""}
       slotProps={{ input: { readOnly: true }, inputLabel: { shrink: true } }} />
-    <OptionField label="Plan" value={planId} options={medium?.plans ?? []}
+    <OptionField zoomTable="M_EntidadFinancieraPlan" label="Plan" value={planId} options={medium?.plans ?? []}
       disabled={props.busy || !medium} onChange={setPlanId} />
     <TextField size="small" select label="Banco" value={bankCode} disabled={props.busy || !medium || !!medium.bank_code}
       onChange={e => setBank(e.target.value)} slotProps={{ inputLabel: { shrink: true } }}>

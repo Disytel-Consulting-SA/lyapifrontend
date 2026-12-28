@@ -1,19 +1,22 @@
 import { useState } from "react";
 import { Box, Button, MenuItem, TextField } from "@mui/material";
 import type { OprcOption } from "../../../api/libertyaApi";
+import ReferenceZoom from "../../../components/ReferenceZoom";
 import { money } from "./types";
 import type { EditorProps } from "./types";
 
-export function OptionField({ label, value, options, disabled, onChange }: {
+export function OptionField({ label, value, options, disabled, onChange, zoomTable, zoomSales }: {
   label: string; value: number | ""; options: OprcOption[]; disabled: boolean;
   onChange: (value: number | "") => void;
+  zoomTable?: string; zoomSales?: boolean;
 }) {
-  return <TextField size="small" select label={label} value={value} disabled={disabled}
+  const field = <TextField size="small" fullWidth select label={label} value={value} disabled={disabled}
     onChange={e => onChange(e.target.value === "" ? "" : Number(e.target.value))}
     slotProps={{ inputLabel: { shrink: true } }}>
     <MenuItem value="">Seleccione</MenuItem>
     {options.map(a => <MenuItem key={a.id} value={a.id}>{a.name}{"available" in a ? ` — ${money(a.available as number | string)}` : ""}</MenuItem>)}
   </TextField>;
+  return zoomTable ? <ReferenceZoom table={zoomTable} recordId={value} sales={zoomSales}>{field}</ReferenceZoom> : field;
 }
 export function usePaymentFields(props: EditorProps, configured: OprcOption[]) {
   const [medium, setMedium] = useState<number | "">(props.initial?.payment_medium_id ?? "");
@@ -31,7 +34,7 @@ export function PaymentFields({ props, fields, configured, valid, onSubmit, maxi
   const balance = Number(props.balance ?? 0) + Number(props.initial?.amount ?? 0);
   const suggested = Math.min(balance, maximum == null ? balance : Number(maximum));
   return <>
-    {props.receipt && showMedium && <OptionField label="Medio de cobro" value={fields.medium} options={configured}
+    {props.receipt && showMedium && <OptionField zoomTable="C_POSPaymentMedium" label="Medio de cobro" value={fields.medium} options={configured}
       disabled={props.busy} onChange={fields.setMedium} />}
     <TextField size="small" label={`Importe ${props.currency}`} value={fields.amount} disabled={props.busy}
       onChange={e => fields.setAmount(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} />

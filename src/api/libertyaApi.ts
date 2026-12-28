@@ -449,6 +449,7 @@ export interface ZoomAddress {
   windowId: number;
   tabId: number;
   recordId: number;
+  browse?: boolean;
 }
 
 export interface ZoomTarget extends ZoomAddress {
@@ -466,9 +467,22 @@ export async function resolveZoom(address: ZoomAddress, columnId?: number): Prom
     recordId: String(address.recordId),
   });
   if (columnId !== undefined) params.set("columnId", String(columnId));
+  if (address.browse) params.set("browse", "true");
   const response = await authenticatedFetch(
     `${BASE_URL}/v1.0/windows/${address.windowId}/zoom?${params}`, {}, false
   );
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new Error(detail?.message ?? `No se pudo realizar Zoom (${response.status})`);
+  }
+  return response.json();
+}
+
+export async function resolveTableZoom(tableName: string, recordId: number, sales: boolean): Promise<ZoomTarget> {
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(tableName) || !Number.isInteger(recordId) || recordId < 0 || recordId > 2147483647)
+    throw new Error("Referencia de Zoom inválida");
+  const params = new URLSearchParams({ recordId: String(recordId), isSOTrx: String(sales) });
+  const response = await authenticatedFetch(`${BASE_URL}/v1.0/tables/${encodeURIComponent(tableName)}/zoom?${params}`, {}, false);
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
     throw new Error(detail?.message ?? `No se pudo realizar Zoom (${response.status})`);

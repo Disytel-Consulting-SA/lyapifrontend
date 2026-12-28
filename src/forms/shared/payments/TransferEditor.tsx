@@ -11,7 +11,7 @@ export default function TransferEditor(props: EditorProps) {
   const configured = props.options.transfer_media;
   const fields = usePaymentFields(props, configured);
   return <>
-    <OptionField label="Cuenta bancaria" value={account} options={accounts} disabled={props.busy} onChange={setAccount} />
+    <OptionField zoomTable="C_BankAccount" label="Cuenta bancaria" value={account} options={accounts} disabled={props.busy} onChange={setAccount} />
     <TextField size="small" label="Número de transferencia" value={reference} disabled={props.busy}
       onChange={e => setReference(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} />
     <TextField size="small" type="date" label="Fecha transferencia" value={date} disabled={props.busy}

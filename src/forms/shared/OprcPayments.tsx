@@ -5,6 +5,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import type { OprcPaymentMedium, OprcPaymentType, OprcPreview } from "../../api/libertyaApi";
 import { availableEditors, paymentEditors } from "./payments/registry";
 import { money } from "./payments/types";
+import ReferenceZoom, { ReferenceZoomContext } from "../../components/ReferenceZoom";
 import { OptionField } from "./payments/PaymentFields";
 
 interface Props {
@@ -16,9 +17,10 @@ interface Props {
   dimensions: { campaign_id?: number; project_id?: number };
   onDimensionsChange: (dimensions: Props["dimensions"]) => void;
   onCurrencyChange: (currencyId: number) => Promise<boolean>;
+  onRefresh: () => void;
   onChange: (media: OprcPaymentMedium[]) => Promise<boolean>;
 }
-export default function OprcPayments({ receipt, date, result, media, busy, dimensions, onDimensionsChange, onCurrencyChange, onChange }: Props) {
+export default function OprcPayments({ receipt, date, result, media, busy, dimensions, onDimensionsChange, onCurrencyChange, onChange, onRefresh }: Props) {
   const [type, setType] = useState<OprcPaymentType>("cash");
   const [editing, setEditing] = useState<number | null>(null);
   const [epoch, setEpoch] = useState(0);
@@ -59,21 +61,22 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
     if (ok) resetEditor();
     return ok;
   }
-  return <Box sx={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}>
+  return <ReferenceZoomContext.Provider value={{ sales: receipt, refresh: onRefresh, disabled: busy }}><Box sx={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}>
+    <Box sx={{ px: 2, pt: 1, display: "flex", justifyContent: "flex-end" }}><Button size="small" disabled={busy} onClick={onRefresh}>Actualizar listas</Button></Box>
     {(mainOptions?.dimensions?.campaigns !== undefined || mainOptions?.dimensions?.projects !== undefined) &&
       <Box sx={{ px: 2, pt: 2, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2,minmax(0,1fr))" }, gap: 1.5 }}>
         {mainOptions?.dimensions?.campaigns !== undefined &&
-          <OptionField label="Campaña" value={dimensions.campaign_id ?? ""} options={mainOptions.dimensions.campaigns}
+          <OptionField zoomTable="C_Campaign" label="Campaña" value={dimensions.campaign_id ?? ""} options={mainOptions.dimensions.campaigns}
             disabled={busy || media.length > 0} onChange={id => onDimensionsChange({ ...dimensions, campaign_id: id === "" ? undefined : id })} />}
         {mainOptions?.dimensions?.projects !== undefined &&
-          <OptionField label="Proyecto" value={dimensions.project_id ?? ""} options={mainOptions.dimensions.projects}
+          <OptionField zoomTable="C_Project" label="Proyecto" value={dimensions.project_id ?? ""} options={mainOptions.dimensions.projects}
             disabled={busy || media.length > 0} onChange={id => onDimensionsChange({ ...dimensions, project_id: id === "" ? undefined : id })} />}
       </Box>}
     {result.payment_currencies && <Box sx={{ px: 2, pt: 2, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3,minmax(0,1fr))" }, gap: 1.5 }}>
-      <TextField size="small" select label="Moneda del medio de pago" value={editorCurrencyId} disabled={busy || editing !== null}
+      <ReferenceZoom table="C_Currency" recordId={editorCurrencyId}><TextField size="small" select label="Moneda del medio de pago" value={editorCurrencyId} disabled={busy || editing !== null}
         onChange={e => { void onCurrencyChange(Number(e.target.value)).then(ok => { if (ok) resetEditor(); }); }}>
         {currencyOptions.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
-      </TextField>
+      </TextField></ReferenceZoom>
       {foreign && active && <TextField size="small" label={`Tasa del medio (${result.currency}/${editorCurrency?.name ?? ""})`}
         value={historicalRate ? (editing === null ? "Histórica del anticipo" : result.payment_details?.[editing]?.exchange_rate ?? "Histórica del anticipo") :
           manualRate ? rate : editorCurrency?.rate ?? ""}
@@ -145,5 +148,5 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
     </Box>
     {result.issuance?.eligible ? <Alert severity="success" sx={{ mx: 2, mb: 1 }}>Operación lista para confirmar y emitir.</Alert> :
       <Alert severity="info" sx={{ mx: 2, mb: 1 }}>{result.issuance?.reason ?? "Simulación sin emisión. Recalcule para verificar disponibilidad de emisión."}</Alert>}
-  </Box>;
+  </Box></ReferenceZoomContext.Provider>;
 }

@@ -14,7 +14,7 @@ export default function ThirdPartyCheckEditor(props: EditorProps) {
   return <>
     <TextField size="small" label="Filtrar cheques en cartera" value={search} disabled={props.busy}
       onChange={e => setSearch(e.target.value)} />
-    <OptionField label="Cheque de tercero" value={source} options={filtered} disabled={props.busy} onChange={setSource} />
+    <OptionField zoomTable="C_Payment" zoomSales={true} label="Cheque de tercero" value={source} options={filtered} disabled={props.busy} onChange={setSource} />
     <TextField size="small" label={`Importe ${props.currency}`} value={selected ? money(selected.available) : ""}
       slotProps={{ htmlInput: { readOnly: true }, inputLabel: { shrink: true } }} />
     <TextField size="small" label="Descripción" value={description} disabled={props.busy}

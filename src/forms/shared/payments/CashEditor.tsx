@@ -9,7 +9,7 @@ export default function CashEditor(props: EditorProps) {
   const configured = props.options.cash_media;
   const fields = usePaymentFields(props, configured);
   return <>
-    <OptionField label="Caja" value={account} options={accounts} disabled={props.busy} onChange={setAccount} />
+    <OptionField zoomTable="C_Cash" label="Caja" value={account} options={accounts} disabled={props.busy} onChange={setAccount} />
     <PaymentFields props={props} fields={fields} configured={configured}
       valid={accounts.some(a => a.id === account)}
       onSubmit={() => account === "" ? Promise.resolve(false) : props.onSave({

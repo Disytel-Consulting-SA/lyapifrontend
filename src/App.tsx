@@ -320,7 +320,7 @@ function App() {
   }
 
   function handleZoomRecordCreated(recordId: number) {
-    if (!zoomTarget) return;
+    if (!zoomTarget || zoomTarget.browse) return;
     const address = { windowId: zoomTarget.windowId, tabId: zoomTarget.tabId, recordId };
     // Reabrir por la identidad confirmada: el alta nunca desbloquea la lista
     // y una recarga del navegador recupera el registro creado, no otro borrador.
@@ -622,7 +622,7 @@ function App() {
                       <ListItemButton
                         key={tab.ad_tab_id}
                         selected={active}
-                        disabled={!!zoomTarget && tab.ad_tab_id !== zoomTarget.tabId
+                        disabled={!!zoomTarget && !zoomTarget.browse && tab.ad_tab_id !== zoomTarget.tabId
                           && (zoomTarget.recordId === 0 || !isDescendantTab(tab, zoomTarget.tabId, windowSchema.tabs))}
                         onClick={() =>
                           setActiveTab(index)
@@ -751,8 +751,8 @@ function App() {
           <DynamicTab
             key={JSON.stringify([roleId, windowSchema.ad_window_id, selectedTab.ad_tab_id, ancestorScope, zoomTarget?.recordId])}
             windowId={windowSchema.ad_window_id}
-            lockedRecordId={zoomTarget?.tabId === selectedTab.ad_tab_id ? zoomTarget.recordId : undefined}
-            zoomCanCreate={zoomTarget?.tabId === selectedTab.ad_tab_id && zoomTarget.canCreate === true}
+            lockedRecordId={!zoomTarget?.browse && zoomTarget?.tabId === selectedTab.ad_tab_id ? zoomTarget.recordId : undefined}
+            zoomCanCreate={!zoomTarget?.browse && zoomTarget?.tabId === selectedTab.ad_tab_id && zoomTarget.canCreate === true}
             onZoomRecordCreated={handleZoomRecordCreated}
             tab={selectedTab}
             parentTab={parentTab}

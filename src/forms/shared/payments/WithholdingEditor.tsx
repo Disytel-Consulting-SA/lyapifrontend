@@ -13,7 +13,7 @@ export default function WithholdingEditor(props: EditorProps) {
   const valid = schemas.some(s => s.id === schema) && reference.trim().length > 0 &&
     reference.trim().length <= 60 && !!date;
   return <>
-    <OptionField label="Esquema de retención" options={schemas} value={schema} disabled={props.busy} onChange={setSchema} />
+    <OptionField zoomTable="C_RetencionSchema" label="Esquema de retención" options={schemas} value={schema} disabled={props.busy} onChange={setSchema} />
     <TextField size="small" label="Nro. certificado" value={reference} disabled={props.busy}
       onChange={e => setReference(e.target.value)} slotProps={{ htmlInput: { maxLength: 60 } }} />
     <TextField size="small" type="date" label="Fecha de retención" value={date} disabled={props.busy}

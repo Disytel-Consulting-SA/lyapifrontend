@@ -10,7 +10,7 @@ export default function CreditNoteEditor(props: EditorProps) {
   const fields = usePaymentFields(props, configured);
   const selected = sources.find(a => a.id === source);
   return <>
-    <OptionField label="Nota de crédito" value={source} options={sources} disabled={props.busy} onChange={setSource} />
+    <OptionField zoomTable="C_Invoice" label="Nota de crédito" value={source} options={sources} disabled={props.busy} onChange={setSource} />
     <PaymentFields props={props} fields={fields} configured={configured}
       maximum={selected?.available}
       valid={!!selected && Number(fields.normalized) <= Number(selected.available)}

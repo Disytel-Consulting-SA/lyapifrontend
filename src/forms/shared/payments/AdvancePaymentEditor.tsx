@@ -15,7 +15,7 @@ export default function AdvancePaymentEditor(props: EditorProps) {
       onChange={e => { setKind(e.target.value === "cash" ? "cash" : "payment"); setSource(""); }}>
       <MenuItem value="payment">Pago / cobro</MenuItem>{!props.foreignCurrency && <MenuItem value="cash">Caja</MenuItem>}
     </TextField>
-    <OptionField label="Anticipo disponible" value={source} options={sources} disabled={props.busy} onChange={setSource} />
+    <OptionField zoomTable={kind === "cash" ? "C_CashLine" : "C_Payment"} label="Anticipo disponible" value={source} options={sources} disabled={props.busy} onChange={setSource} />
     <PaymentFields props={props} fields={fields} configured={configured}
       maximum={selected?.available}
       valid={!!selected && Number(fields.normalized) <= Number(selected.available)}
