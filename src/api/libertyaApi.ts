@@ -1782,7 +1782,18 @@ export interface OprcPaymentOptions {
   withholding_media?: OprcOption[];
   withholding_schemas?: OprcOption[];
 }
+export interface AdditionalAuthorizationRequirement {
+  mode: "unique_key" | "user_password";
+  reason: string;
+  pending_count?: number;
+  applied_count?: number;
+}
+export interface AdditionalAuthorizationCredentials {
+  username?: string;
+  password: string;
+}
 export interface OprcIssuance {
+  authorization?: AdditionalAuthorizationRequirement;
   eligible: boolean;
   reason?: string | null;
   document_no?: string;
@@ -1859,7 +1870,7 @@ export async function previewOprc(formId: number, partnerId: number, date: strin
 /** Emisión explícita: nunca reintentar automáticamente una operación de escritura. */
 export async function issueOprc(formId: number, partnerId: number, date: string,
   allInvoices: boolean, selections: OprcSelection[], header: OprcHeader,
-  confirmation: { expected_document_no: string; expected_fingerprint: string; confirm_partial: boolean; confirm_bank_warning?: boolean; confirm_balance_difference?: boolean }): Promise<OprcIssued> {
+  confirmation: { expected_document_no: string; expected_fingerprint: string; confirm_partial: boolean; confirm_bank_warning?: boolean; confirm_balance_difference?: boolean; authorization?: AdditionalAuthorizationCredentials }): Promise<OprcIssued> {
   let response: Response;
   try {
     response = await authenticatedFetch(`${BASE_URL}/v1.0/oprc/forms/${formId}/issue`, {

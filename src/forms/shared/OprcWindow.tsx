@@ -13,6 +13,7 @@ import type { FormProps } from "../types";
 import RemoteSearchField from "../../components/RemoteSearchField";
 import OprcPayments from "./OprcPayments";
 import OprcIssuedDocument from "./OprcIssuedDocument";
+import AdditionalAuthorizationFields from "../../components/AdditionalAuthorizationFields";
 
 const rowKey = (row: OprcRow) => `${row.invoice_id}:${row.schedule_id}`;
 const money = (value: number | string | null | undefined) =>
@@ -117,6 +118,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   const [dimensions, setDimensions] = useState<{ campaign_id?: number; project_id?: number }>({});
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [approvalUsername, setApprovalUsername] = useState("");
+  const [approvalPassword, setApprovalPassword] = useState("");
   const [issued, setIssued] = useState<OprcIssued | null>(null);
   const [uncertain, setUncertain] = useState<{ number: string; message: string } | null>(null);
   const [reloadOptions, setReloadOptions] = useState(0);
@@ -214,10 +217,24 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   }
 
   // La confirmación usa el mismo contrato que el preview; no se convierten importes en el cliente.
+  function clearApproval() {
+    setApprovalUsername("");
+    setApprovalPassword("");
+  }
+
+  function closeConfirmation() {
+    clearApproval();
+    setConfirmOpen(false);
+  }
+
+  const approval = result?.issuance?.authorization;
+  const approvalReady = !approval || (!!approvalPassword.trim()
+    && (approval.mode === "unique_key" || !!approvalUsername.trim()));
+
   async function emit() {
     const confirmation = result?.issuance;
     if (issueLock.current || busy || !partner || !confirmation?.eligible ||
-        !confirmation.document_no || !confirmation.fingerprint || docType === "") return;
+        !confirmation.document_no || !confirmation.fingerprint || docType === "" || !approvalReady) return;
     issueLock.current = true;
     setBusy(true);
     setError(null);
@@ -237,6 +254,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           confirm_partial: !!confirmation.partial_payment,
           confirm_bank_warning: !!confirmation.bank_warning,
           confirm_balance_difference: !!confirmation.balance_difference,
+          authorization: approval ? { username: approval.mode === "unique_key" ? undefined : approvalUsername,
+            password: approvalPassword } : undefined,
         });
       setIssued(response);
     } catch (e) {
@@ -251,11 +270,12 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     } finally {
       issueLock.current = false;
       setBusy(false);
-      setConfirmOpen(false);
+      closeConfirmation();
     }
   }
 
   function newOperation() {
+    clearApproval();
     setIssued(null);
     setPartner(null);
     setResult(null);
@@ -369,7 +389,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
             onClick={() => void load(selections.current, false, media)}>Recalcular</Button>}
           <Tooltip title={result.issuance?.reason ?? (!result.issuance ? "Recalcule la simulación antes de emitir." : "")}>
             <span><Button variant="contained" disabled={busy || !result.issuance?.eligible || !!error}
-              onClick={() => setConfirmOpen(true)}>{action}</Button></span>
+              onClick={() => { clearApproval(); setConfirmOpen(true); }}>{action}</Button></span>
           </Tooltip>
         </Box>
       </> : <>
@@ -460,7 +480,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         <Button variant="contained" disabled={!canProceed} onClick={() => void openPayments()}>Medios de pago</Button>
       </Box>
       </>}
-      <Dialog open={confirmOpen} onClose={() => { if (!busy) setConfirmOpen(false); }} fullWidth maxWidth="sm">
+      <Dialog open={confirmOpen} onClose={() => { if (!busy) closeConfirmation(); }} fullWidth maxWidth="sm">
         <DialogTitle>{receipt ? "Emitir recibo de cliente" : "Emitir orden de pago"}</DialogTitle>
         <DialogContent>
           <Typography>{partner?.name} — {result?.issuance?.document_no}</Typography>
@@ -471,12 +491,15 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           {result?.issuance?.partial_payment && <Alert severity="warning" sx={{ mt: 2 }}>La entidad comercial no permite pagos parciales por defecto. Al confirmar, acepta continuar con esta imputación parcial.</Alert>}
           {result?.issuance?.bank_warning && <Alert severity="warning" sx={{ mt: 2 }}>Hay cheques asociados a cuentas de pago electrónico. Al confirmar, acepta continuar con esos medios.</Alert>}
           {result?.issuance?.balance_difference && <Alert severity="warning" sx={{ mt: 2 }}>Existe una diferencia de saldo admitida por la configuración de Libertya. Al confirmar, acepta su tratamiento por CORE.</Alert>}
+          {approval && <AdditionalAuthorizationFields requirement={approval}
+            username={approvalUsername} password={approvalPassword} onUsername={setApprovalUsername}
+            onPassword={setApprovalPassword} disabled={busy} />}
           <Typography sx={{ mt: 2 }}>Se generará el comprobante definitivo y sus imputaciones en Libertya.</Typography>
           {busy && <Box sx={{ display: "flex", gap: 1, alignItems: "center", mt: 2 }}><CircularProgress size={20} /><Typography>Procesando… No cierre la ventana.</Typography></Box>}
         </DialogContent>
         <DialogActions>
-          <Button disabled={busy} onClick={() => setConfirmOpen(false)}>Cancelar</Button>
-          <Button variant="contained" disabled={busy || !result?.issuance?.eligible} onClick={() => void emit()}>Confirmar emisión</Button>
+          <Button disabled={busy} onClick={closeConfirmation}>Cancelar</Button>
+          <Button variant="contained" disabled={busy || !result?.issuance?.eligible || !approvalReady} onClick={() => void emit()}>Confirmar emisión</Button>
         </DialogActions>
       </Dialog>
     </Paper>
