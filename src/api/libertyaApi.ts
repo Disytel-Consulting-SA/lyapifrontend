@@ -1825,10 +1825,18 @@ export interface OprcIssuance {
   bank_warning?: boolean;
   balance_difference?: boolean;
 }
+export interface OprcAdditionalDocument {
+  invoice_id: number;
+  document_no: string;
+  kind: "credit" | "debit";
+  printable: boolean;
+}
 export interface OprcIssued {
   allocation_id: number;
   document_no: string;
   doc_status: string;
+  additional_documents?: OprcAdditionalDocument[];
+  additional_documents_warning?: string;
 }
 export class OprcIssueError extends Error {
   readonly uncertain: boolean;
@@ -1921,8 +1929,17 @@ export async function issueOprc(formId: number, partnerId: number, date: string,
 export async function printOprcDocument(formId: number, allocationId: number,
   printRetentions: boolean, signal?: AbortSignal): Promise<Blob> {
   const params = new URLSearchParams({ printRetentions: String(printRetentions) });
-  const response = await authenticatedFetch(
-    `${BASE_URL}/v1.0/oprc/forms/${formId}/documents/${allocationId}/print?${params}`,
+  return fetchOprcPdf(`${BASE_URL}/v1.0/oprc/forms/${formId}/documents/${allocationId}/print?${params}`, signal);
+}
+
+/** PDF de una factura vinculada al RC, sin repetir la emisión. */
+export async function printOprcReceiptInvoice(formId: number, allocationId: number,
+  invoiceId: number, signal?: AbortSignal): Promise<Blob> {
+  return fetchOprcPdf(`${BASE_URL}/v1.0/oprc/forms/${formId}/documents/${allocationId}/invoices/${invoiceId}/print`, signal);
+}
+
+async function fetchOprcPdf(url: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await authenticatedFetch(url,
     { headers: { Accept: "application/pdf" }, signal, cache: "no-store" }, false);
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
