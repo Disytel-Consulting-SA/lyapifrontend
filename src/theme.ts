@@ -81,6 +81,22 @@ export function createLibertyaTheme(mode: PaletteMode) {
           size: "small",
           margin: "dense",
         },
+        styleOverrides: {
+          marginDense: {
+            marginTop: 5,
+            marginBottom: 2,
+          },
+        },
+      },
+
+      MuiTableCell: {
+        styleOverrides: {
+          sizeSmall: {
+            "&:not(.MuiTableCell-paddingCheckbox):not(.MuiTableCell-paddingNone)": {
+              paddingBlock: 4,
+            },
+          },
+        },
       },
 
       MuiAutocomplete: {

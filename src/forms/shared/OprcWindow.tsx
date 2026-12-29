@@ -400,7 +400,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         <Tooltip title="Cerrar"><IconButton disabled={issueLock.current} onClick={onClose}><CloseIcon /></IconButton></Tooltip>
       </Box>
       <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column" }}>
-      <Box sx={{ p: 2, display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2,minmax(0,1fr))" },
+      <Box sx={{ p: 1.5, display: "grid", rowGap: 0.75, columnGap: 1.5, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2,minmax(0,1fr))" },
         flexShrink: 0 }}>
         <TextField size="small" label="Compañía" value={session?.clientName ?? ""} slotProps={{ htmlInput: { readOnly: true }, inputLabel: { shrink: true } }} />
         <ReferenceZoom table="AD_Org" recordId={effectiveOrg ?? ""} sales={receipt} disabled={busy}><TextField size="small" select label="Organización" value={effectiveOrg ?? ""} disabled={busy || optionsLoading || !options}
@@ -561,7 +561,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       <Box sx={{ flexShrink: 0, maxHeight: "50%", overflowY: "auto", bgcolor: "background.paper" }}>
         {step === 1 && result ? <>
           <OprcPaymentSummary receipt={receipt} result={result} />
-        <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
+        <Box sx={{ px: 1.5, py: 1, borderTop: 1, borderColor: "divider", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
           <Button disabled={busy} onClick={() => void backToSelection()}>Volver a selección</Button>
           {busy && <CircularProgress size={18} />}
           <Box sx={{ flex: 1 }} />
@@ -574,7 +574,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           </Tooltip>
         </Box>
         </> : <>
-      <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
+      <Box sx={{ px: 1.5, py: 1, borderTop: 1, borderColor: "divider", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
         {!advance && <>
           {!grouped && <>
           <RadioGroup row value={allInvoices ? "all" : "due"} onChange={(_, value) => setAllInvoices(value === "all")}>

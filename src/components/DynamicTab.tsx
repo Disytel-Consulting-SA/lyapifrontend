@@ -3338,8 +3338,8 @@ export default function DynamicTab({
                               ...((field.reference?.type === "lookup" || field.reference?.type === "search")
                                   ? { "& input:disabled": { pointerEvents: "none" } } : {}),
                               "& > .MuiFormControl-root": {
-                                marginTop: 1,
-                                marginBottom: 0.5,
+                                marginTop: 0.625,
+                                marginBottom: 0.25,
                               },
                             }}
                           >

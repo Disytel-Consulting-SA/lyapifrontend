@@ -63,9 +63,9 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
     return ok;
   }
   return <ReferenceZoomContext.Provider value={{ sales: receipt, refresh: onRefresh, disabled: busy }}><Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }}>
-    <Box sx={{ px: 2, pt: 1, display: "flex", justifyContent: "flex-end" }}><Button size="small" disabled={busy} onClick={onRefresh}>Actualizar listas</Button></Box>
+    <Box sx={{ px: 1.5, pt: 0.5, display: "flex", justifyContent: "flex-end" }}><Button size="small" disabled={busy} onClick={onRefresh}>Actualizar listas</Button></Box>
     {(mainOptions?.dimensions?.campaigns !== undefined || mainOptions?.dimensions?.projects !== undefined) &&
-      <Box sx={{ px: 2, pt: 2, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2,minmax(0,1fr))" }, gap: 1.5 }}>
+      <Box sx={{ px: 1.5, pt: 0.75, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2,minmax(0,1fr))" }, rowGap: 0.75, columnGap: 1.5 }}>
         {mainOptions?.dimensions?.campaigns !== undefined &&
           <OptionField zoomTable="C_Campaign" label="Campaña" value={dimensions.campaign_id ?? ""} options={mainOptions.dimensions.campaigns}
             disabled={busy || media.length > 0} onChange={id => onDimensionsChange({ ...dimensions, campaign_id: id === "" ? undefined : id })} />}
@@ -73,7 +73,7 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
           <OptionField zoomTable="C_Project" label="Proyecto" value={dimensions.project_id ?? ""} options={mainOptions.dimensions.projects}
             disabled={busy || media.length > 0} onChange={id => onDimensionsChange({ ...dimensions, project_id: id === "" ? undefined : id })} />}
       </Box>}
-    {result.payment_currencies && <Box sx={{ px: 2, pt: 2, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3,minmax(0,1fr))" }, gap: 1.5 }}>
+    {result.payment_currencies && <Box sx={{ px: 1.5, pt: 0.75, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3,minmax(0,1fr))" }, rowGap: 0.75, columnGap: 1.5 }}>
       <ReferenceZoom table="C_Currency" recordId={editorCurrencyId}><TextField size="small" select label="Moneda del medio de pago" value={editorCurrencyId} disabled={busy || editing !== null}
         onChange={e => { void onCurrencyChange(Number(e.target.value)).then(ok => { if (ok) resetEditor(); }); }}>
         {currencyOptions.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
@@ -86,7 +86,7 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
         helperText={!rateValid ? (manualRate ? "Ingrese una tasa válida o configure la tasa del día." : "Configure una tasa del día para esta moneda.") : historicalRate ?
           "La determina CORE al aplicar el anticipo." : manualRate ? "Tasa independiente del comprobante. Vacíe para usar la tasa del día." : "Tasa de conversión de CORE."} />}
     </Box>}
-    {Editor && active ? <Box sx={{ p: 2, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3,minmax(0,1fr))" }, gap: 1.5 }}>
+    {Editor && active ? <Box sx={{ p: 1.5, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3,minmax(0,1fr))" }, rowGap: 0.75, columnGap: 1.5 }}>
       <TextField size="small" select label="Tipo" value={active.type} disabled={busy || editing !== null} onChange={e => {
         setType(e.target.value as OprcPaymentType);
         resetEditor();
@@ -143,7 +143,7 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
 /** Totales fuera del área desplazable del editor y de la tabla. */
 export function OprcPaymentSummary({ receipt, result }: Pick<Props, "receipt" | "result">) {
   return <>
-    <Box sx={{ px: 2, py: 1.5, display: "flex", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", borderTop: 1, borderColor: "divider" }}>
+    <Box sx={{ px: 1.5, py: 1, display: "flex", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", borderTop: 1, borderColor: "divider" }}>
       {result.exchange_difference != null &&
         (result.document_exchange_rate || Number(result.exchange_difference) !== 0) &&
         <Typography>Diferencia de cambio: {result.currency} {money(result.exchange_difference)}</Typography>}
@@ -155,7 +155,7 @@ export function OprcPaymentSummary({ receipt, result }: Pick<Props, "receipt" | 
       {receipt && <Typography>{Number(result.payment_discounts) < 0 ? "Recargos" : "Descuentos"}: {result.currency} {money(Math.abs(Number(result.payment_discounts ?? 0)))}</Typography>}
       <Typography variant="h6" color={Number(result.payment_balance) === 0 ? "success.main" : "text.primary"}>Saldo provisorio: {result.currency} {money(result.payment_balance)}</Typography>
     </Box>
-    {result.issuance?.eligible ? <Alert severity="success" sx={{ mx: 2, mb: 1 }}>Operación lista para confirmar y emitir.</Alert> :
-      <Alert severity="info" sx={{ mx: 2, mb: 1 }}>{result.issuance?.reason ?? "Simulación sin emisión. Recalcule para verificar disponibilidad de emisión."}</Alert>}
+    {result.issuance?.eligible ? <Alert severity="success" sx={{ mx: 1.5, mb: 0.5 }}>Operación lista para confirmar y emitir.</Alert> :
+      <Alert severity="info" sx={{ mx: 1.5, mb: 0.5 }}>{result.issuance?.reason ?? "Simulación sin emisión. Recalcule para verificar disponibilidad de emisión."}</Alert>}
   </>;
 }
