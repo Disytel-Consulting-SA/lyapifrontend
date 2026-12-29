@@ -1674,7 +1674,14 @@ export interface OprcExchangeOptions {
   include: boolean;
   document_type_id: number;
 }
+export type OprcGroupingRequest = { mode: "default" | "all"; amount?: never } | { mode: "amount"; amount: string };
+export interface OprcGrouping {
+  mode: "default" | "amount" | "all";
+  amount: string;
+  error?: string;
+}
 export interface OprcHeader {
+  grouping?: OprcGroupingRequest;
   exchange_resolution?: OprcExchangeResolution;
   org_id?: number;
   document_type_id?: number;
@@ -1847,6 +1854,7 @@ export interface OprcPreview {
   currency: string;
   total: number | string;
   rows: OprcRow[];
+  grouping?: OprcGrouping;
   payment_options?: OprcPaymentOptions;
   payment_options_by_currency?: Record<string, OprcPaymentOptions>;
   payment_currencies?: OprcPaymentCurrency[];

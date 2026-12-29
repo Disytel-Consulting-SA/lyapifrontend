@@ -8,7 +8,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { getOprcOptions, getOprcPartners, previewOprc, issueOprc, OprcIssueError } from "../../api/libertyaApi";
-import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest, OprcIssued, OprcHeader, OprcExchangeResolution, OprcPaymentSuggestionRequest } from "../../api/libertyaApi";
+import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest, OprcIssued, OprcHeader, OprcExchangeResolution, OprcPaymentSuggestionRequest, OprcGroupingRequest } from "../../api/libertyaApi";
 import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
 import RemoteSearchField from "../../components/RemoteSearchField";
@@ -128,6 +128,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
   const selections = useRef<OprcSelection[]>([]);
+  const grouping = useRef<OprcGroupingRequest | undefined>(undefined);
   const effectiveOrg = orgId ?? options?.org_id;
   const optionsReady = !!options && options.org_id === effectiveOrg && !optionsLoading && !optionsError;
   const cutoff = options?.independent_due_date ? dueDate : date;
@@ -152,7 +153,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       nextRate: OprcDocumentExchangeRateRequest | null = result?.document_exchange_rate?.manual &&
         result.document_exchange_rate.rate != null
         ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : null,
-      paymentCurrencyId = result?.payment_options?.currency_id, nextExchange = exchangeResolution): OprcHeader {
+      paymentCurrencyId = result?.payment_options?.currency_id, nextExchange = exchangeResolution,
+      nextGrouping = grouping.current): OprcHeader {
     return {
       org_id: effectiveOrg,
       document_type_id: docType === "" ? undefined : docType,
@@ -160,6 +162,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       payment_rule: paymentRule,
       due_date: advance || allInvoices ? date : cutoff,
       advance, advance_amount: advance ? advanceAmount : undefined,
+      grouping: receipt && !advance ? (reset ? { mode: "default" } : nextGrouping) : undefined,
       payment_media: payments,
       exchange_resolution: payments !== undefined && !reset ? nextExchange : undefined,
       payment_currency_id: payments === undefined ? undefined : paymentCurrencyId,
@@ -174,10 +177,11 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         result.document_exchange_rate.rate != null
         ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : null,
       paymentCurrencyId = result?.payment_options?.currency_id,
-      nextExchange = exchangeResolution): Promise<boolean> {
+      nextExchange = exchangeResolution,
+      nextGrouping = grouping.current): Promise<boolean> {
     const id = ++generation.current;
     setError(null);
-    if (reset) { setResult(null); selections.current = []; setStep(0); setMedia([]); setDimensions({}); setExchangeResolution(undefined); }
+    if (reset) { setResult(null); selections.current = []; grouping.current = undefined; setStep(0); setMedia([]); setDimensions({}); setExchangeResolution(undefined); }
     if (!partner || !date || !optionsReady || (!advance && !allInvoices && !cutoff)) {
       setBusy(false);
       return false;
@@ -185,14 +189,19 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     setBusy(true);
     try {
       const data = await previewOprc(form.target_id, partner.id, date, advance || allInvoices, advance ? [] : next,
-        previewHeader(reset, payments, nextDimensions, nextRate, paymentCurrencyId, nextExchange));
+        previewHeader(reset, payments, nextDimensions, nextRate, paymentCurrencyId, nextExchange, nextGrouping));
       if (generation.current !== id) return false;
       if (payments !== undefined && !data.payment_options) throw new Error("La REST API no admite todavía medios de pago.");
       setResult(data);
+      // Conservar el importe propuesto al abrir el cliente, sin recalcularlo
+      // implícitamente al cambiar de medio de pago o moneda.
+      grouping.current = data.grouping
+        ? data.grouping.mode === "all" ? { mode: "all" } : { mode: "amount", amount: data.grouping.amount }
+        : undefined;
       setExchangeResolution(payments !== undefined && !reset ? nextExchange : undefined);
       setMedia(payments ?? []);
       if (payments !== undefined) setDimensions(nextDimensions);
-      selections.current = next.filter(s => data.rows.some(r =>
+      selections.current = data.grouping ? [] : next.filter(s => data.rows.some(r =>
         r.invoice_id === s.invoice_id && r.schedule_id === s.schedule_id && selectedRow(r)));
       return true;
     } catch (e) {
@@ -234,14 +243,19 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
 
   const rows = result?.rows ?? [];
   const checked = rows.filter(selectedRow).length;
-  const canProceed = !!partner && !!result && Number(result.total) > 0 && docType !== "" && optionsReady && !busy;
+  const grouped = !advance && !!result?.grouping;
+  const canProceed = !!partner && !!result && !result.grouping?.error && (!grouped || !error) && Number(result.total) > 0 && docType !== "" && optionsReady && !busy;
   async function openPayments() {
     if (canProceed && await load(selections.current, false, media)) setStep(1);
   }
   function backToSelection() {
     setStep(0);
   }
+  function changeGrouping(next: OprcGroupingRequest) {
+    if (!busy && grouped) void load([], false, undefined, dimensions, undefined, undefined, undefined, next);
+  }
   function changeRow(row: OprcRow, amount: string | null, selected = true, companyCurrency = false) {
+    if (grouped) return;
     const next = selections.current.filter(s => s.invoice_id !== row.invoice_id || s.schedule_id !== row.schedule_id);
     if (selected && (amount === null || Number(amount) > 0))
       next.push({ invoice_id: row.invoice_id, schedule_id: row.schedule_id, amount, company_currency: companyCurrency });
@@ -274,6 +288,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     const header: OprcHeader = {
       org_id: effectiveOrg, document_type_id: docType, description, payment_rule: paymentRule,
       due_date: advance || allInvoices ? date : cutoff, advance, advance_amount: advance ? advanceAmount : undefined,
+      grouping: receipt && !advance ? grouping.current : undefined,
       exchange_resolution: exchangeResolution,
       payment_media: media, payment_currency_id: result?.payment_options?.currency_id, ...dimensions,
       document_exchange_rate: result?.document_exchange_rate?.manual && result.document_exchange_rate.rate != null
@@ -320,6 +335,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     setStep(0);
     setError(null);
     selections.current = [];
+    grouping.current = undefined;
     setReloadOptions(v => v + 1);
   }
 
@@ -374,6 +390,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       </Box>
       {optionsError && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{optionsError}</Alert>}
       {error && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{error}</Alert>}
+      {result?.grouping?.error && <Alert severity="warning" sx={{ mx: 2, mb: 1 }}>{result.grouping.error}</Alert>}
       <Tabs value={step} onChange={(_, value) => { if (value === 1) void openPayments(); else void backToSelection(); }} sx={{ px: 2, minHeight: 40, borderBottom: 1, borderColor: "divider" }}>
         <Tab label="Selección de pago" disabled={busy} sx={{ minHeight: 40 }} />
         <Tab label="Medios de pago" disabled={!canProceed && step !== 1} sx={{ minHeight: 40 }} />
@@ -434,12 +451,21 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         </RadioGroup>
         <Box sx={{ flex: 1 }} />
         {(busy || optionsLoading) && <CircularProgress size={18} />}
+        {grouped && <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+          <Typography>Monto de agrupación {currency}</Typography>
+          <AmountField amount={result?.grouping?.amount ?? "0"} label="Monto de agrupación"
+            disabled={busy || result?.grouping?.mode === "all"}
+            onCommit={amount => changeGrouping({ mode: "amount", amount })} />
+        </Box>}
         {!advance && <FormControlLabel
-          control={<Checkbox checked={rows.length > 0 && checked === rows.length}
-            indeterminate={checked > 0 && checked < rows.length} disabled={!rows.length || busy}
-            onChange={(_, selected) => void load(selected ? rows.map(r => ({
-              invoice_id: r.invoice_id, schedule_id: r.schedule_id, amount: null
-            })) : [])} />}
+          control={<Checkbox checked={grouped ? result?.grouping?.mode === "all" : rows.length > 0 && checked === rows.length}
+            indeterminate={!grouped && checked > 0 && checked < rows.length} disabled={!rows.length || busy}
+            onChange={(_, selected) => {
+              if (grouped) changeGrouping(selected ? { mode: "all" } : { mode: "default" });
+              else void load(selected ? rows.map(r => ({
+                invoice_id: r.invoice_id, schedule_id: r.schedule_id, amount: null
+              })) : []);
+            }} />}
           label={receipt ? "Cobrar todo" : "Pagar todo"} />}
         <Tooltip title="Actualizar comprobantes"><span><IconButton disabled={!partner || !date || busy || !optionsReady}
           onClick={() => void load([], true)}><RefreshIcon /></IconButton></span></Tooltip>
@@ -468,7 +494,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
             </TableRow></TableHead>
             <TableBody>
               {rows.map(row => <TableRow key={rowKey(row)} selected={selectedRow(row)} hover>
-                <TableCell padding="checkbox"><Checkbox checked={selectedRow(row)} disabled={busy}
+                <TableCell padding="checkbox"><Checkbox checked={selectedRow(row)} disabled={busy || grouped}
                   onChange={(_, selected) => changeRow(row, null, selected)} /></TableCell>
                 <TableCell>{row.organization ?? "—"}</TableCell>
                 <TableCell><ReferenceZoom table="C_Invoice" recordId={row.invoice_id} sales={receipt} disabled={busy}><Box>{row.document_no}{row.schedule_id > 0 && <Typography variant="caption" sx={{ display: "block" }}>Cuota {row.schedule_id}</Typography>}</Box></ReferenceZoom></TableCell>
@@ -482,9 +508,9 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
                   <TableCell align="right">{money(row.total_company_at_invoice)}</TableCell>
                   <TableCell align="right">{money(row.open_company_at_invoice)}</TableCell>
                 </> : <TableCell align="right">{money(row.open_discount_company_amount)}</TableCell>}
-                <TableCell align="right"><AmountField amount={row.amount} label={`Importe ${row.document_no}`} disabled={busy}
+                <TableCell align="right"><AmountField amount={row.amount} label={`Importe ${row.document_no}`} disabled={busy || grouped}
                   onCommit={amount => changeRow(row, amount)} /></TableCell>
-                <TableCell align="right"><AmountField amount={row.company_amount} label={`Importe ${currency} ${row.document_no}`} disabled={busy}
+                <TableCell align="right"><AmountField amount={row.company_amount} label={`Importe ${currency} ${row.document_no}`} disabled={busy || grouped}
                   onCommit={amount => changeRow(row, amount, true, true)} /></TableCell>
               </TableRow>)}
               {!rows.length && <TableRow><TableCell colSpan={receipt ? 15 : 13} align="center" sx={{ py: 5, color: "text.secondary" }}>
@@ -497,6 +523,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       )}
       <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
         {!advance && <>
+          {!grouped && <>
           <RadioGroup row value={allInvoices ? "all" : "due"} onChange={(_, value) => setAllInvoices(value === "all")}>
             <FormControlLabel value="all" control={<Radio size="small" />} label="Todos" />
             <FormControlLabel value="due" control={<Radio size="small" />} label="Vencidos a fecha" />
@@ -504,9 +531,12 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           <TextField size="small" type="date" label="Fecha de corte" value={cutoff}
             disabled={allInvoices || !options?.independent_due_date}
             onChange={e => setDueDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+          </>}
           <Typography color="text.secondary" variant="caption">{checked} de {rows.length} comprobantes</Typography>
         </>}
         <Box sx={{ flex: 1 }} />
+        {grouped && Number(result?.overdue_charge ?? 0) > 0 &&
+          <Typography>Cargo por mora: {currency} {money(result?.overdue_charge)}</Typography>}
         {result?.exchange_difference != null &&
           (result.document_exchange_rate || Number(result.exchange_difference) !== 0) &&
           <Typography color="text.secondary">Dif. de cambio: {currency} {money(result.exchange_difference)}</Typography>}
