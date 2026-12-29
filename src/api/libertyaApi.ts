@@ -1954,7 +1954,7 @@ export async function printOprcReceiptInvoice(formId: number, allocationId: numb
 
 async function fetchOprcPdf(url: string, signal?: AbortSignal): Promise<Blob> {
   const response = await authenticatedFetch(url,
-    { headers: { Accept: "application/pdf" }, signal, cache: "no-store" }, false);
+    { headers: { Accept: "application/pdf, application/json" }, signal, cache: "no-store" }, false);
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
     throw new Error(detail?.message ?? `No se pudo generar el PDF (HTTP ${response.status}).`);
