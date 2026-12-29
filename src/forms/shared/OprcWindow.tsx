@@ -12,7 +12,7 @@ import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, Opr
 import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
 import RemoteSearchField from "../../components/RemoteSearchField";
-import OprcPayments from "./OprcPayments";
+import OprcPayments, { OprcPaymentSummary } from "./OprcPayments";
 import OprcIssuedDocument from "./OprcIssuedDocument";
 import AdditionalAuthorizationFields from "../../components/AdditionalAuthorizationFields";
 
@@ -395,12 +395,13 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
 
   return (
     <Paper variant="outlined" sx={{ height: "100%", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-      <Box sx={{ display: "flex", alignItems: "center", pl: 5, pr: 1, py: 1, borderBottom: 1, borderColor: "divider" }}>
+      <Box sx={{ display: "flex", flexShrink: 0, alignItems: "center", pl: 5, pr: 1, py: 1, borderBottom: 1, borderColor: "divider" }}>
         <Typography variant="h6" sx={{ flex: 1 }}>{form.name}</Typography>
         <Tooltip title="Cerrar"><IconButton disabled={issueLock.current} onClick={onClose}><CloseIcon /></IconButton></Tooltip>
       </Box>
+      <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column" }}>
       <Box sx={{ p: 2, display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2,minmax(0,1fr))" },
-        flexShrink: 0, maxHeight: { xs: "46vh", md: "none" }, overflowY: "auto" }}>
+        flexShrink: 0 }}>
         <TextField size="small" label="Compañía" value={session?.clientName ?? ""} slotProps={{ htmlInput: { readOnly: true }, inputLabel: { shrink: true } }} />
         <ReferenceZoom table="AD_Org" recordId={effectiveOrg ?? ""} sales={receipt} disabled={busy}><TextField size="small" select label="Organización" value={effectiveOrg ?? ""} disabled={busy || optionsLoading || !options}
           onChange={e => setOrgId(Number(e.target.value))}>
@@ -434,10 +435,10 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
             disabled={busy || step !== 0 || media.length > 0}
             onCommit={rate => { void load(selections.current, false, undefined, dimensions, rate); }} />}
       </Box>
-      {optionsError && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{optionsError}</Alert>}
-      {error && <Alert severity="error" sx={{ mx: 2, mb: 1 }}>{error}</Alert>}
-      {result?.grouping?.error && <Alert severity="warning" sx={{ mx: 2, mb: 1 }}>{result.grouping.error}</Alert>}
-      <Tabs value={step} onChange={(_, value) => { if (value === 1) void openPayments(); else void backToSelection(); }} sx={{ px: 2, minHeight: 40, borderBottom: 1, borderColor: "divider" }}>
+      {optionsError && <Alert severity="error" sx={{ mx: 2, mb: 1, flexShrink: 0 }}>{optionsError}</Alert>}
+      {error && <Alert severity="error" sx={{ mx: 2, mb: 1, flexShrink: 0 }}>{error}</Alert>}
+      {result?.grouping?.error && <Alert severity="warning" sx={{ mx: 2, mb: 1, flexShrink: 0 }}>{result.grouping.error}</Alert>}
+      <Tabs value={step} onChange={(_, value) => { if (value === 1) void openPayments(); else void backToSelection(); }} sx={{ px: 2, minHeight: 40, flexShrink: 0, borderBottom: 1, borderColor: "divider" }}>
         <Tab label="Selección de pago" disabled={busy} sx={{ minHeight: 40 }} />
         <Tab label="Medios de pago" disabled={!canProceed && step !== 1} sx={{ minHeight: 40 }} />
       </Tabs>
@@ -452,7 +453,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
               include: value === "include", document_type_id: documentType,
             });
           };
-          return <Box sx={{ px: 2, py: 1, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap", borderBottom: 1, borderColor: "divider" }}>
+          return <Box sx={{ px: 2, py: 1, flexShrink: 0, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap", borderBottom: 1, borderColor: "divider" }}>
             <Typography>Diferencia de cambio: {currency} {money(exchange.amount)}</Typography>
             <TextField select size="small" label="Tratamiento de la diferencia" value={choice} disabled={busy}
               sx={{ minWidth: 260 }} onChange={e => apply(e.target.value)}
@@ -477,20 +478,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           onDimensionsChange={next => { if (media.length === 0 && !busy) void load(selections.current, false, media, next); }}
           onCurrencyChange={id => load(selections.current, false, media, dimensions, undefined, id)}
           onChange={next => load(selections.current, false, next)} />
-        <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", alignItems: "center", gap: 1.5 }}>
-          <Button disabled={busy} onClick={() => void backToSelection()}>Volver a selección</Button>
-          {busy && <CircularProgress size={18} />}
-          <Box sx={{ flex: 1 }} />
-          <Typography variant="h6">Total a {action.toLowerCase()}: {currency} {money(result.total)}</Typography>
-          {(!result.issuance?.eligible || !!error) && <Button disabled={busy}
-            onClick={() => void load(selections.current, false, media)}>Recalcular</Button>}
-          <Tooltip title={result.issuance?.reason ?? (!result.issuance ? "Recalcule la simulación antes de emitir." : "")}>
-            <span><Button variant="contained" disabled={busy || !result.issuance?.eligible || !!error}
-              onClick={() => { clearApproval(); setConfirmOpen(true); }}>{action}</Button></span>
-          </Tooltip>
-        </Box>
       </> : <>
-      <Box sx={{ px: 2, py: 0.5, display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
+      <Box sx={{ px: 2, py: 0.5, flexShrink: 0, display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
         <RadioGroup row value={advance ? "advance" : "normal"} onChange={(_, value) => setAdvance(value === "advance")}>
           <FormControlLabel value="normal" control={<Radio size="small" />} label={receipt ? "Cobro normal" : "Pago normal"} />
           <FormControlLabel value="advance" control={<Radio size="small" />} label={receipt ? "Cobro adelantado" : "Pago adelantado"} />
@@ -517,13 +506,13 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           onClick={() => void load([], true)}><RefreshIcon /></IconButton></span></Tooltip>
       </Box>
       {advance ? (
-        <Box sx={{ flex: 1, minHeight: 0, p: 2, display: "flex", alignItems: "flex-start", gap: 2 }}>
+        <Box sx={{ flex: "1 0 auto", minHeight: 80, p: 2, display: "flex", alignItems: "flex-start", gap: 2 }}>
           <Typography sx={{ pt: 1 }}>Importe adelantado {currency}</Typography>
           <AmountField amount={advanceAmount} label="Importe adelantado" disabled={busy}
             onCommit={setAdvanceAmount} />
         </Box>
       ) : (
-        <TableContainer sx={{ flex: 1, minHeight: 0 }}>
+        <TableContainer sx={{ flex: "1 0 auto", minHeight: 120 }}>
           <Table stickyHeader size="small" sx={{ whiteSpace: "nowrap" }}>
             <TableHead><TableRow>
               <TableCell padding="checkbox" />
@@ -567,6 +556,24 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           </Table>
         </TableContainer>
       )}
+      </>}
+      </Box>
+      <Box sx={{ flexShrink: 0, maxHeight: "50%", overflowY: "auto", bgcolor: "background.paper" }}>
+        {step === 1 && result ? <>
+          <OprcPaymentSummary receipt={receipt} result={result} />
+        <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
+          <Button disabled={busy} onClick={() => void backToSelection()}>Volver a selección</Button>
+          {busy && <CircularProgress size={18} />}
+          <Box sx={{ flex: 1 }} />
+          <Typography variant="h6">Total a {action.toLowerCase()}: {currency} {money(result.total)}</Typography>
+          {(!result.issuance?.eligible || !!error) && <Button disabled={busy}
+            onClick={() => void load(selections.current, false, media)}>Recalcular</Button>}
+          <Tooltip title={result.issuance?.reason ?? (!result.issuance ? "Recalcule la simulación antes de emitir." : "")}>
+            <span><Button variant="contained" disabled={busy || !result.issuance?.eligible || !!error}
+              onClick={() => { clearApproval(); setConfirmOpen(true); }}>{action}</Button></span>
+          </Tooltip>
+        </Box>
+        </> : <>
       <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
         {!advance && <>
           {!grouped && <>
@@ -589,7 +596,8 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         <Typography variant="h6">Total a {action.toLowerCase()}: {currency ?? ""} {money(result?.total ?? 0)}</Typography>
         <Button variant="contained" disabled={!canProceed} onClick={() => void openPayments()}>Medios de pago</Button>
       </Box>
-      </>}
+        </>}
+      </Box>
       <Dialog open={confirmOpen} onClose={() => { if (!busy) closeConfirmation(); }} fullWidth maxWidth="sm">
         <DialogTitle>{receipt ? "Emitir recibo de cliente" : "Emitir orden de pago"}</DialogTitle>
         <DialogContent>

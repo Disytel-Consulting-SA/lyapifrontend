@@ -62,7 +62,7 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
     if (ok) resetEditor();
     return ok;
   }
-  return <ReferenceZoomContext.Provider value={{ sales: receipt, refresh: onRefresh, disabled: busy }}><Box sx={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}>
+  return <ReferenceZoomContext.Provider value={{ sales: receipt, refresh: onRefresh, disabled: busy }}><Box sx={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }}>
     <Box sx={{ px: 2, pt: 1, display: "flex", justifyContent: "flex-end" }}><Button size="small" disabled={busy} onClick={onRefresh}>Actualizar listas</Button></Box>
     {(mainOptions?.dimensions?.campaigns !== undefined || mainOptions?.dimensions?.projects !== undefined) &&
       <Box sx={{ px: 2, pt: 2, display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2,minmax(0,1fr))" }, gap: 1.5 }}>
@@ -99,7 +99,7 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
           exchange_rate: hasManualOverride ? normalizedRate : undefined }, media.filter((_, index) => index !== editing))}
         onSave={save} onCancel={editing === null ? undefined : resetEditor} />
     </Box> : <Alert severity="info" sx={{ m: 2 }}>{editing === null ? "No hay tipos de pago habilitados que estén implementados para este contexto." : "El tipo del medio a editar ya no está habilitado."}{editing !== null && <Button onClick={resetEditor} disabled={busy}>Cancelar edición</Button>}</Alert>}
-    <TableContainer sx={{ flex: 1, minHeight: 0 }}>
+    <TableContainer sx={{ flex: "1 0 auto", minHeight: 120, maxHeight: "55vh" }}>
       <Table size="small" stickyHeader>
         <TableHead><TableRow><TableCell>Tipo</TableCell><TableCell>Cuenta / documento</TableCell>{receipt && <TableCell>Medio de cobro</TableCell>}<TableCell>Referencia</TableCell><TableCell align="right">Importe</TableCell>{showEquivalent && <TableCell align="right">Equivalente {result.currency}</TableCell>}<TableCell /></TableRow></TableHead>
         <TableBody>
@@ -137,6 +137,12 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
         </TableBody>
       </Table>
     </TableContainer>
+  </Box></ReferenceZoomContext.Provider>;
+}
+
+/** Totales fuera del área desplazable del editor y de la tabla. */
+export function OprcPaymentSummary({ receipt, result }: Pick<Props, "receipt" | "result">) {
+  return <>
     <Box sx={{ px: 2, py: 1.5, display: "flex", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", borderTop: 1, borderColor: "divider" }}>
       {result.exchange_difference != null &&
         (result.document_exchange_rate || Number(result.exchange_difference) !== 0) &&
@@ -151,5 +157,5 @@ export default function OprcPayments({ receipt, date, result, media, busy, dimen
     </Box>
     {result.issuance?.eligible ? <Alert severity="success" sx={{ mx: 2, mb: 1 }}>Operación lista para confirmar y emitir.</Alert> :
       <Alert severity="info" sx={{ mx: 2, mb: 1 }}>{result.issuance?.reason ?? "Simulación sin emisión. Recalcule para verificar disponibilidad de emisión."}</Alert>}
-  </Box></ReferenceZoomContext.Provider>;
+  </>;
 }
