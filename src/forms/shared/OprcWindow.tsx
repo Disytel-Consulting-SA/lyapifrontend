@@ -8,7 +8,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { getOprcOptions, getOprcPartners, previewOprc, issueOprc, OprcIssueError } from "../../api/libertyaApi";
-import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest, OprcIssued, OprcHeader, OprcExchangeResolution, OprcPaymentSuggestionRequest, OprcGroupingRequest } from "../../api/libertyaApi";
+import type { OprcOptions, OprcPartner, OprcPreview, OprcRow, OprcSelection, OprcPaymentMedium, OprcDocumentExchangeRate, OprcDocumentExchangeRateRequest, OprcIssued, OprcHeader, OprcExchangeResolution, OprcPaymentSuggestionRequest, OprcGroupingRequest, OprcReceiptPos } from "../../api/libertyaApi";
 import { getSessionContext } from "../../auth";
 import type { FormProps } from "../types";
 import RemoteSearchField from "../../components/RemoteSearchField";
@@ -95,6 +95,43 @@ function DocumentRateField({ exchange, currency, disabled, onCommit }: {
     slotProps={{ htmlInput: { inputMode: "decimal" }, inputLabel: { shrink: true } }} />;
 }
 
+function ReceiptPosField({ pos, disabled, onCommit }: {
+  pos: OprcReceiptPos; disabled: boolean; onCommit: (number: number | null) => void;
+}) {
+  const [value, setValue] = useState(String(pos.number ?? ""));
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => {
+    setValue(String(pos.number ?? ""));
+    setInvalid(false);
+  }, [pos.number, pos.automatic, disabled]);
+  const commit = () => {
+    if (disabled || pos.automatic) return;
+    const normalized = value.trim();
+    if (!normalized) {
+      setInvalid(false);
+      if (pos.number != null) onCommit(null);
+      return;
+    }
+    const number = Number(normalized);
+    if (!/^\d+$/.test(normalized) || !Number.isInteger(number) || number <= 0 || number > 2147483647) {
+      setInvalid(true);
+      setValue(String(pos.number ?? ""));
+      return;
+    }
+    setInvalid(false);
+    setValue(String(number));
+    if (number !== pos.number) onCommit(number);
+  };
+  return <TextField size="small" label="Punto de venta" value={value}
+    disabled={disabled} error={invalid}
+    helperText={invalid ? "Ingrese un número entero positivo." :
+      pos.automatic ? "Determinado por CORE." : "Ingrese el punto de venta si corresponde."}
+    slotProps={{ input: { readOnly: pos.automatic }, htmlInput: { inputMode: "numeric" }, inputLabel: { shrink: true } }}
+    onChange={e => { setValue(e.target.value); setInvalid(false); }}
+    onBlur={commit}
+    onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.querySelector("input")?.blur(); } }} />;
+}
+
 export default function OprcWindow({ form, receipt, onClose }: Props) {
   const action = receipt ? "Cobrar" : "Pagar";
   const session = getSessionContext();
@@ -129,6 +166,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
   const generation = useRef(0);
   const selections = useRef<OprcSelection[]>([]);
   const grouping = useRef<OprcGroupingRequest | undefined>(undefined);
+  const receiptPos = useRef<number | undefined>(undefined);
   const effectiveOrg = orgId ?? options?.org_id;
   const optionsReady = !!options && options.org_id === effectiveOrg && !optionsLoading && !optionsError;
   const cutoff = options?.independent_due_date ? dueDate : date;
@@ -154,7 +192,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         result.document_exchange_rate.rate != null
         ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : null,
       paymentCurrencyId = result?.payment_options?.currency_id, nextExchange = exchangeResolution,
-      nextGrouping = grouping.current): OprcHeader {
+      nextGrouping = grouping.current, nextReceiptPos: number | null | undefined = receiptPos.current): OprcHeader {
     return {
       org_id: effectiveOrg,
       document_type_id: docType === "" ? undefined : docType,
@@ -163,6 +201,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       due_date: advance || allInvoices ? date : cutoff,
       advance, advance_amount: advance ? advanceAmount : undefined,
       grouping: receipt && !advance ? (reset ? { mode: "default" } : nextGrouping) : undefined,
+      receipt_pos: receipt && !reset ? nextReceiptPos ?? undefined : undefined,
       payment_media: payments,
       exchange_resolution: payments !== undefined && !reset ? nextExchange : undefined,
       payment_currency_id: payments === undefined ? undefined : paymentCurrencyId,
@@ -178,10 +217,11 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
         ? { currency_id: result.document_exchange_rate.currency_id, rate: String(result.document_exchange_rate.rate) } : null,
       paymentCurrencyId = result?.payment_options?.currency_id,
       nextExchange = exchangeResolution,
-      nextGrouping = grouping.current): Promise<boolean> {
+      nextGrouping = grouping.current,
+      nextReceiptPos: number | null | undefined = receiptPos.current): Promise<boolean> {
     const id = ++generation.current;
     setError(null);
-    if (reset) { setResult(null); selections.current = []; grouping.current = undefined; setStep(0); setMedia([]); setDimensions({}); setExchangeResolution(undefined); }
+    if (reset) { setResult(null); selections.current = []; grouping.current = undefined; receiptPos.current = undefined; setStep(0); setMedia([]); setDimensions({}); setExchangeResolution(undefined); }
     if (!partner || !date || !optionsReady || (!advance && !allInvoices && !cutoff)) {
       setBusy(false);
       return false;
@@ -189,10 +229,11 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     setBusy(true);
     try {
       const data = await previewOprc(form.target_id, partner.id, date, advance || allInvoices, advance ? [] : next,
-        previewHeader(reset, payments, nextDimensions, nextRate, paymentCurrencyId, nextExchange, nextGrouping));
+        previewHeader(reset, payments, nextDimensions, nextRate, paymentCurrencyId, nextExchange, nextGrouping, nextReceiptPos));
       if (generation.current !== id) return false;
       if (payments !== undefined && !data.payment_options) throw new Error("La REST API no admite todavía medios de pago.");
       setResult(data);
+      receiptPos.current = data.receipt_pos && !data.receipt_pos.automatic ? data.receipt_pos.number ?? undefined : undefined;
       // Conservar el importe propuesto al abrir el cliente, sin recalcularlo
       // implícitamente al cambiar de medio de pago o moneda.
       grouping.current = data.grouping
@@ -289,6 +330,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
       org_id: effectiveOrg, document_type_id: docType, description, payment_rule: paymentRule,
       due_date: advance || allInvoices ? date : cutoff, advance, advance_amount: advance ? advanceAmount : undefined,
       grouping: receipt && !advance ? grouping.current : undefined,
+      receipt_pos: receipt ? receiptPos.current : undefined,
       exchange_resolution: exchangeResolution,
       payment_media: media, payment_currency_id: result?.payment_options?.currency_id, ...dimensions,
       document_exchange_rate: result?.document_exchange_rate?.manual && result.document_exchange_rate.rate != null
@@ -336,6 +378,7 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
     setError(null);
     selections.current = [];
     grouping.current = undefined;
+    receiptPos.current = undefined;
     setReloadOptions(v => v + 1);
   }
 
@@ -383,6 +426,9 @@ export default function OprcWindow({ form, receipt, onClose }: Props) {
           onChange={e => setPaymentRule(e.target.value)}>
           {options?.payment_rules.map(rule => <MenuItem key={rule.value} value={rule.value}>{rule.name}</MenuItem>)}
         </TextField>
+        {receipt && result?.receipt_pos && <ReceiptPosField pos={result.receipt_pos}
+          disabled={busy || step !== 0}
+          onCommit={number => { void load(selections.current, false, undefined, dimensions, undefined, undefined, undefined, grouping.current, number); }} />}
         {!advance && result?.document_exchange_rate &&
           <DocumentRateField exchange={result.document_exchange_rate} currency={currency}
             disabled={busy || step !== 0 || media.length > 0}

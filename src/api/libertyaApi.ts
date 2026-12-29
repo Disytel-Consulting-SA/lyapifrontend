@@ -1680,8 +1680,13 @@ export interface OprcGrouping {
   amount: string;
   error?: string;
 }
+export interface OprcReceiptPos {
+  number: number | null;
+  automatic: boolean;
+}
 export interface OprcHeader {
   grouping?: OprcGroupingRequest;
+  receipt_pos?: number;
   exchange_resolution?: OprcExchangeResolution;
   org_id?: number;
   document_type_id?: number;
@@ -1855,6 +1860,7 @@ export interface OprcPreview {
   total: number | string;
   rows: OprcRow[];
   grouping?: OprcGrouping;
+  receipt_pos?: OprcReceiptPos;
   payment_options?: OprcPaymentOptions;
   payment_options_by_currency?: Record<string, OprcPaymentOptions>;
   payment_currencies?: OprcPaymentCurrency[];
